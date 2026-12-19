@@ -18,7 +18,7 @@ MonoBehaviour:
   <DamageWeight>k__BackingField: 2
   <KillBonus>k__BackingField: 100
   <LowHpTargetWeight>k__BackingField: 20
-  <CounterRiskPenalty>k__BackingField: 1
-  <LethalCounterPenalty>k__BackingField: 300
+  <CounterRiskPenalty>k__BackingField: -2.87
+  <LethalCounterPenalty>k__BackingField: -181.6
   <EnemyDistanceWeight>k__BackingField: 1.5
   <EscortProximityWeight>k__BackingField: 0

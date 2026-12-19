@@ -6,22 +6,29 @@ public struct BattleForecast
     public Unit attacker;
     public Unit defender;
     public int damage;
-    public int attackerAfterHp;
-    public int defenderAfterHp;
+    public int hitChance;        
+    public int critChance;       
+    public int defenderAfterHp;  
+
     public bool canCounter;
     public int counterDamage;
-    // (추후 명중/치명 시스템 확정 시 hitRate, critRate 필드만 여기에 추가)
+    public int counterHitChance;
+    public int counterCritChance;
+    public int attackerAfterHp;
+    
 }
 
 public static class CombatCalculator
 {
-    public static BattleForecast Simulate(Unit attacker, Unit defender, Tile atkTile, Tile defTile)
+    public static BattleForecast Simulate
+    (Unit attacker, Unit defender, Tile atkTile, Tile defTile, int bonusHit = 0, int bonusCrit = 0)
     {
-        return Simulate(attacker, attacker.CurrentHp, atkTile, defender, defender.CurrentHp, defTile);
+        return Simulate(attacker, attacker.CurrentHp, atkTile, defender, defender.CurrentHp, defTile, bonusHit, bonusCrit );
     }
     public static BattleForecast Simulate(
         Unit attacker, int atkCurrentHp, Tile atkTile,
-        Unit defender, int defCurrentHp, Tile defTile)
+        Unit defender, int defCurrentHp, Tile defTile,
+        int bonusHit = 0, int bonusCrit = 0)
     {
         int dmg = CalculateDamage(attacker, defender, atkTile, defTile);
         int defenderAfterHp = Mathf.Max(0, defCurrentHp - dmg);
@@ -30,17 +37,28 @@ public static class CombatCalculator
         bool canCounter = defender.AttackOffsets.Contains(relPos);
         int counterDmg = canCounter ? CalculateDamage(defender, attacker, defTile, atkTile) : 0;
 
+        int hitChance = Mathf.Clamp(Mathf.RoundToInt((float)attacker.Agl / Mathf.Max(1, defender.Agl) * 90f), 0, 100);
+        int critChance = Mathf.Clamp(Mathf.RoundToInt((float)attacker.Luk / Mathf.Max(1, defender.Luk) * 90f), 0, 100);
+
         int actualTakenDmg = defenderAfterHp > 0 ? counterDmg : 0;
         int attackerAfterHp = Mathf.Max(0, atkCurrentHp - actualTakenDmg);
+
+        int counterHitChance = Mathf.Clamp(Mathf.RoundToInt((float)defender.Agl / Mathf.Max(1, attacker.Agl) * 90f), 0, 100);
+        int counterCritChance = Mathf.Clamp(Mathf.RoundToInt((float)defender.Luk / Mathf.Max(1, attacker.Luk) * 90f), 0, 100);  
 
         return new BattleForecast
         {
             attacker = attacker, defender = defender,
             damage = dmg,
-            attackerAfterHp = attackerAfterHp,
+            hitChance = Mathf.Clamp(hitChance + bonusHit, 0, 100),
+            critChance = Mathf.Clamp(critChance + bonusCrit, 0, 100),
             defenderAfterHp = defenderAfterHp,
             canCounter = canCounter,
-            counterDamage = counterDmg
+            counterDamage = counterDmg,
+            counterHitChance = counterHitChance,
+            counterCritChance = counterCritChance,
+            attackerAfterHp = attackerAfterHp
+            
         };
     }
 

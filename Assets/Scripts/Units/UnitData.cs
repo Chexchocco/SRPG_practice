@@ -57,6 +57,11 @@ public class UnitData : ScriptableObject
     [field: SerializeField] public Color UnitColor { get; private set; } = Color.white;
 
 
+    [Header("판정용")]
+    [field: SerializeField] public bool isProtagonist { get; private set; } = false;
+    [field: SerializeField] public int baseMaxForesight { get; private set; } = 100;
+    [field: SerializeField] public int foresightRegen { get; private set; } = 10;
+
 
 
 

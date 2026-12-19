@@ -8,6 +8,25 @@ using Unity.VisualScripting;
 using UnityEngine.InputSystem.Controls;
 
 
+public enum CommandType
+{
+    Wait,
+    Attack,
+    Skill,
+    Item
+}
+
+public struct UnitCommand
+{
+    public Unit actor;              // 행동하는 유닛
+    public Tile originTile;         // 이번 행동 시작 전 원래 위치 (취소/무르기 복원용!)
+    public Tile destinationTile;    // 이동할 목적지 타일
+    public CommandType type;        // 대기, 공격, 기술, 도구
+    public Unit targetUnit;         // 대상 유닛 (대기면 null)
+    public int bonusHit;            // 예측력 명중 보정치
+    public int bonusCrit;           // 예측력 치명 보정치
+}
+
 [System.Serializable]
 public struct UnitSpawnInfo
 {
@@ -41,14 +60,19 @@ public class UnitManager : MonoBehaviour
         ActionSelecting, // 이동 완료 → 행동 고르는 중 (1: 공격, 2: 대기, 우클릭: 취소)
         TargetSelecting,  // 공격 대상 클릭 대기 중 (우클릭: 행동 선택으로 복귀),
         BattleEnded, // 전투 종료
-        GameHalt // 일시중지
+        Busy // 일시중지
 
     }
     private InputState currentState = InputState.Idle;
     private Tile prevTile; // 이동 취소 시 되돌아갈 출발 타일 기억용
 
+    private TurnHistory turnHistory = new TurnHistory();
     
-    private Tile targetTile;
+    private ForesightGauge heroForesight;
+    private bool isForesightBoostOn = false;
+        
+    private int boostTier = 0;
+    
 
     // 현재 선택된 유닛의 이동 가능 타일 캐시
     private Dictionary<Tile, Tile> currentCameFrom = new Dictionary<Tile, Tile>();
@@ -73,6 +97,7 @@ public class UnitManager : MonoBehaviour
             SpawnUnit(info);
         }
         RefreshGlobalDangerZone();
+        BattleRNG.Init(System.Environment.TickCount);
     }
 
    
@@ -80,7 +105,10 @@ public class UnitManager : MonoBehaviour
     private void Update()
     {
         if (turnManager.CurrentTurn != Faction.Player) return;
-        
+        if (Keyboard.current != null && Keyboard.current.zKey.wasPressedThisFrame && turnHistory.CanUndo)
+        {
+            RewindToSnapshot(turnHistory.Snapshots.Count - 2);
+        }
         HandleTurnInput();
         HandleStateInput();
     
@@ -123,6 +151,14 @@ public class UnitManager : MonoBehaviour
         spawned.Init(targetTile, info.unitData); // 스탯, 사거리, 외형 주입
         spawned.OnDied += HandleUnitDied;
 
+
+        if(info.unitData.isProtagonist == true)
+        {
+            //주인공 전용 자원 붙이기
+            ForesightGauge foresightGauge = spawned.gameObject.AddComponent<ForesightGauge>();
+            foresightGauge.Init(info.unitData.baseMaxForesight, info.unitData.foresightRegen);
+            heroForesight = foresightGauge;
+        }
         // AI 성향이 지정된 경우에만 UnitAI 컴포넌트 부착
         if (info.personality != null)
         {
@@ -168,7 +204,7 @@ public class UnitManager : MonoBehaviour
         // 1. 이전 상태를 빠져나갈 때 공통 정리 (상태가 바뀔 때 딱 1번만 실행)
         ClearHighlight();
         OnActionMenuToggled?.Invoke(false);
-
+        isForesightBoostOn = false;
         currentState = newState;
 
         // 2. 새 상태에 진입할 때 초기 세팅 (매 프레임 Update에서 하지 않음!)
@@ -264,6 +300,7 @@ public class UnitManager : MonoBehaviour
         }
         else if(Mouse.current.leftButton.wasPressedThisFrame)
         {
+            
             if(selectedUnit.HasActed == true)
             {
                 return;
@@ -318,6 +355,17 @@ public class UnitManager : MonoBehaviour
             ChangeState(InputState.ActionSelecting);
             Debug.Log("공격 취소");
         }
+        else if((Keyboard.current.qKey.wasPressedThisFrame))
+        {
+            if(heroForesight != null && heroForesight.CanSpend(1))
+            {
+                int nextTier = (boostTier + 1) % 3;
+                if(nextTier == 0 || heroForesight.CanSpend(nextTier))
+                {
+                    boostTier =nextTier;
+                }
+            } //보너스 넣기 임시
+        }
         else if(Mouse.current.leftButton.wasPressedThisFrame)
         {
             
@@ -343,12 +391,40 @@ public class UnitManager : MonoBehaviour
                 ChangeState(InputState.Moving);//임시로 잠그기
                 
                 OnBattleForecastChanged?.Invoke(null);
-                StartCoroutine(ExecuteAttack(selectedUnit, targetUnit));
+                UnitCommand cmd = new UnitCommand
+                    {
+                        actor = selectedUnit,
+                        originTile = prevTile,
+                        destinationTile = selectedUnit.CurrentTile, // 옮기고 난 뒤니까 이거긴한데 추후 구조 변경시 수정필요
+                        type = CommandType.Attack,        
+                        targetUnit = targetUnit,   
+                        bonusHit = boostTier * 5,
+                        bonusCrit = boostTier * 5,           // 일단 대충 넣음
+                    };
+                SubmitCommand(cmd);
                 
             }
         }
     }
 
+
+    public void SubmitCommand(UnitCommand cmd) // 플레이어 유닛만 이거 호출하는 설계
+    {
+        int currentForesight = heroForesight != null ? heroForesight.Current : 0;
+        
+
+        // 2. 명령 종류에 따라 실제 연출 코루틴 분기
+        switch (cmd.type)
+        {
+            case CommandType.Wait:
+                StartCoroutine(ExecuteWaitRoutine(cmd));
+                break;
+            case CommandType.Attack:
+                StartCoroutine(ExecuteAttackRoutine(cmd));
+                break;
+            // 나중에 Skill, Item이 추가되어도 여기에 case만 한 줄씩 늘리면 스냅샷은 자동 적용!
+        }
+    }
     
 
     //턴 관련
@@ -538,9 +614,6 @@ public class UnitManager : MonoBehaviour
     // 이벤트 관련
     private void OnEnable()
     {
-        // TODO 3:
-        // turnManager가 null이 아니면 OnTurnStarted, OnTurnEnded 이벤트에
-        // 아래의 HandleTurnStarted, HandleTurnEnded 함수 구독(+=)하기
         if(turnManager != null)
         {
             turnManager.OnTurnStarted += HandleTurnStarted;
@@ -565,9 +638,14 @@ public class UnitManager : MonoBehaviour
 
     private void HandleTurnStarted(Faction faction)
     {
-        // TODO 5:
-        // 1) ResetUnits(faction) 호출해서 이번 턴 진영 유닛들의 HasMoved 초기화
-        // 2) 만약 faction == Faction.Enemy라면 StartCoroutine(EnemyTurnRoutine()) 실행
+        foreach(Unit unit in allUnits)
+        {
+            if(faction == unit.faction)
+            {
+                unit.NotifyTurnStart();
+            }
+        }
+
         if(faction == Faction.Enemy)
         {
             StartCoroutine(EnemyTurnRoutine());
@@ -575,6 +653,8 @@ public class UnitManager : MonoBehaviour
         else if(faction == Faction.Player)
         {
             RefreshGlobalDangerZone();
+            int currentForesight = heroForesight != null ? heroForesight.Current : 0;
+            turnHistory.SaveSnapshot(allUnits, BattleRNG.Cursor, currentForesight, turnManager.TurnCount, null, null, $"{turnManager.TurnCount}턴 시작");
         }
     }
 
@@ -582,16 +662,28 @@ public class UnitManager : MonoBehaviour
     {
         // TODO 6:
         // 기존 하이라이트 끄기(ClearHighlight) 및 selectedUnit = null로 선택 해제
+        foreach(Unit unit in allUnits)
+        {
+            if(faction == unit.faction)
+            {
+                unit.NotifyTurnEnd();
+            }
+        }
+
         OnBattleForecastChanged?.Invoke(null);
         ResetUnits(faction);
         ChangeState(InputState.Idle);
         selectedUnit = null;
+
+        
     }
 
     private void HandleUnitDied(Unit deadUnit)
     {
         deadUnit.OnDied -= HandleUnitDied;
-        deadUnit.CurrentTile.occupyingUnit = null;
+        if (deadUnit.CurrentTile != null)
+            deadUnit.CurrentTile.occupyingUnit = null;
+        
         allUnits.Remove(deadUnit);
         if(selectedUnit == deadUnit)
         {
@@ -599,7 +691,7 @@ public class UnitManager : MonoBehaviour
             ClearHighlight();
         }
         RefreshGlobalDangerZone();
-        Destroy(deadUnit.gameObject);
+        deadUnit.gameObject.SetActive(false); 
         CheckBattleResult();
     }
 
@@ -641,12 +733,18 @@ public class UnitManager : MonoBehaviour
 
         foreach (Unit enemy in enemies)
         {
-            if (enemy == null) continue; // 방어 코드
+            if (enemy == null) continue; 
             if (enemy.TryGetComponent(out UnitAI unitAI) && unitAI.enabled)
             {
+                
                 AIAction action = EnemyAI.DecideAction(enemy, unitAI, gridManager, allUnits);
-                if (action == null) continue;
-
+                if (action == null)
+                {
+                    Debug.Log("action null");
+                    continue;
+                }
+                Tile enemyPrevTile = enemy.CurrentTile; //이전 위치 저장
+                
                 // 1. 제자리가 아닐 때만 이동 실행
                 if (action.targetTile != enemy.CurrentTile)
                 {
@@ -658,8 +756,34 @@ public class UnitManager : MonoBehaviour
                 // 2. 공격 대상이 있으면 공격 실행
                 if (action.targetUnit != null)
                 {
-                    yield return StartCoroutine(ExecuteAttack(enemy, action.targetUnit));
+                    UnitCommand cmd = new UnitCommand
+                    {
+                        actor = enemy,
+                        originTile = enemyPrevTile,
+                        destinationTile = enemy.CurrentTile, // 옮기고 난 뒤니까 이거긴한데 추후 구조 변경시 수정필요
+                        type = CommandType.Attack,        
+                        targetUnit = action.targetUnit,   
+                        bonusHit = 0,           
+                        bonusCrit = 0,           // 일단 대충 넣음
+                    };
+                    yield return StartCoroutine(ExecuteAttackRoutine(cmd));
+                }//공격 아니면 wait 일단 넣어주겠음
+                else
+                {
+                     UnitCommand cmd = new UnitCommand
+                    {
+                        actor = enemy,
+                        originTile = enemyPrevTile,
+                        destinationTile = enemy.CurrentTile, // 옮기고 난 뒤니까 이거긴한데 추후 구조 변경시 수정필요
+                        type = CommandType.Wait,        
+                        targetUnit = null,
+                        bonusHit = 0,           
+                        bonusCrit = 0,           // 일단 대충 넣음
+                    };
+                    yield return StartCoroutine(ExecuteWaitRoutine(cmd));
                 }
+
+
 
                 yield return new WaitForSeconds(0.3f);
                 }
@@ -671,33 +795,105 @@ public class UnitManager : MonoBehaviour
 
     }
 
-    private IEnumerator ExecuteAttack(Unit attacker, Unit defender)
+    private IEnumerator ExecuteAttackRoutine(UnitCommand cmd)
     {
+        
         BattleForecast forecast = CombatCalculator.Simulate(
-        attacker, defender, attacker.CurrentTile, defender.CurrentTile
+        cmd.actor, cmd.targetUnit, cmd.actor.CurrentTile, cmd.targetUnit.CurrentTile
         );
 
         // 선공 피해 적용
-        defender.TakeDamage(forecast.damage);
+        if(BattleRNG.NextRN() <= forecast.hitChance)
+        {
+            if(BattleRNG.NextRN() <= forecast.critChance)
+            {
+                cmd.targetUnit.TakeDamage(forecast.damage * 2); 
+            }
+            else
+            {
+                cmd.targetUnit.TakeDamage(forecast.damage );     
+            }
+        }
+        else
+        {
+            //회피
+        }
         yield return new WaitForSeconds(0.1f);
 
         // 방어자가 살아있고 반격 사거리 안이라면 반격 적용
-        if (defender != null && defender.CurrentHp > 0 && forecast.canCounter)
+        if (cmd.targetUnit != null && cmd.targetUnit.CurrentHp > 0 && forecast.canCounter)
         {
-            attacker.TakeDamage(forecast.counterDamage);
+             if(BattleRNG.NextRN() <= forecast.counterHitChance)
+            {
+                if(BattleRNG.NextRN() <= forecast.counterCritChance)
+                {
+                    cmd.actor.TakeDamage(forecast.counterDamage * 2); 
+                }
+                else
+                {
+                    cmd.actor.TakeDamage(forecast.counterDamage );     
+                }
+            }
+            else
+            {
+              //반격 회피   
+            }            
             yield return new WaitForSeconds(0.1f);
         }
 
-        // 반격에 의해 공격자가 사망했을 수 있으므로 null 체크 후 처리
-        if (attacker != null)
-        {
-            attacker.SetHasActed(true);
-        }
+        
+        CompleteUnitAction(cmd.actor);
+    
 
-        if (turnManager.CurrentTurn == Faction.Player && currentState != InputState.BattleEnded)
-        {
-            ChangeState(InputState.Idle);
+    }
+
+    private IEnumerator ExecuteWaitRoutine(UnitCommand cmd)
+    {
+        CompleteUnitAction(cmd.actor);
+        yield break; // 일단 자동 종료
+    }
+
+
+    private void CompleteUnitAction(Unit actor)
+    { //행동 완료시 할 거.
+        if(actor != null)
+        { // 반격에 의해 공격자가 사망했을 수 있으므로 null 체크 후 처리 => 나중에 그냥 active false로 수정해주기
+            actor.SetHasActed(true);
         }
+        selectedUnit = null;
+        prevTile = null;
+        ClearHighlight();
+        RefreshGlobalDangerZone();
+
+        // 모든 아군이 행동 완료했는지 체크 후 턴 종료 또는 Idle 복귀
+        if (turnManager.CurrentTurn == Faction.Player)
+        {
+            prevTile = null;
+            int currentForesight = heroForesight != null ? heroForesight.Current : 0;
+            turnHistory.SaveSnapshot(allUnits, BattleRNG.Cursor, currentForesight, turnManager.TurnCount, null, null, $"{actor.name} 행동 후");
+            if (AreAllUnitsActed(Faction.Player))
+            {
+                ChangeState(InputState.Busy);
+                //turnManager.EndTurn(); 
+            }
+            else if (currentState != InputState.BattleEnded)
+            {
+                ChangeState(InputState.Idle); // 여기서 selectedUnit = null, ClearHighlight, 메뉴 닫기 한 번에 처리!
+            }
+        }
+    }
+
+    private bool AreAllUnitsActed(Faction faction)
+    {
+        bool ret = true;
+        foreach(Unit u in allUnits)
+        {
+            if(u.faction == faction && u.HasActed == false)
+            {
+                return false;
+            }
+        }
+        return ret;
     }
 
 
@@ -718,13 +914,6 @@ public class UnitManager : MonoBehaviour
     }
 
 
-    // TODO 1: 게임 종료 시 BattleUI에 알릴 이벤트 선언
-    // 예: public event Action<bool> OnBattleEnded; (true면 승리, false면 패배)
-
-    // TODO 2: InputState 열거형에 GameOver (또는 BattleEnded) 상태 추가
-    // (전투가 끝난 뒤에도 맵이 클릭되거나 턴이 넘어가는 걸 막기 위함)
-
-    // TODO 3: HandleUnitDied(Unit deadUnit) 맨 마지막에 CheckBattleResult() 호출 추가
 
     private void CheckBattleResult()
     {
@@ -762,13 +951,24 @@ public class UnitManager : MonoBehaviour
 
     public void OnSelectAttack()
     {
+        if (selectedUnit == null) return;
         ChangeState(InputState.TargetSelecting);
     }
 
     public void OnSelectWait()
     {
-        selectedUnit.SetHasActed(true);
-        ChangeState(InputState.Idle);
+        if (selectedUnit == null) return;
+        UnitCommand cmd = new UnitCommand
+        {
+            actor = selectedUnit,
+            originTile = prevTile,
+            destinationTile = selectedUnit.CurrentTile, // 옮기고 난 뒤니까 이거긴한데 추후 구조 변경시 수정필요
+            type = CommandType.Wait,        
+            targetUnit = null,   
+            bonusHit = 0,           
+            bonusCrit = 0,           // 일단 대충 넣음
+        };
+        SubmitCommand(cmd);
 
     }
 
@@ -778,5 +978,133 @@ public class UnitManager : MonoBehaviour
         selectedUnit = null;
         ChangeState(InputState.Idle);
         OnBattleForecastChanged?.Invoke(null);
+    }
+
+
+
+    public void RewindToSnapshot(int index)
+    {
+        if (turnManager.CurrentTurn != Faction.Player) return;
+        if (currentState == InputState.Moving || currentState == InputState.BattleEnded) return;
+        
+
+        TurnSnapshot snap = turnHistory.RewindTo(index);
+        if (snap == null) return;
+        int turnDiff = turnManager.TurnCount - snap.turnNumber;
+
+        if (heroForesight != null)
+        {
+            if(heroForesight.CanSpend(1))
+            {
+                //heroForesight.RestoreState(snap.foresightPoint, heroForesight.CurrentMax);    
+            }
+            else
+            {
+                Debug.Log("예측력 고갈");
+                return;
+            }
+
+            if(turnDiff == 0)
+            {
+                
+            }
+            else if(turnDiff > 0)
+            {
+                heroForesight.ApplyRewindPenalty(turnDiff, turnDiff * 2);
+            }
+            
+        }
+
+        
+
+
+        // 1. 기존 타일 점유 정보 전부 초기화 (유닛 간 위치 교환 시 덮어쓰기 방지)
+        foreach (Unit u in allUnits)
+        {
+            if (u != null && u.CurrentTile != null)
+                u.CurrentTile.occupyingUnit = null;
+        }
+
+        // 2. 스냅샷 기준으로 유닛 상태 및 생존 여부 복원
+        foreach (UnitSnapshot s in snap.units)
+        {
+            Unit u = s.unit;
+            if (u == null) continue;
+
+            if (s.isAlive)
+            {
+                // 죽어있던 유닛이 되살아나는 경우 목록과 사망 이벤트 복구
+                if (!u.gameObject.activeSelf)
+                {
+                    u.gameObject.SetActive(true);
+                    if (!allUnits.Contains(u)) allUnits.Add(u);
+                    u.OnDied -= HandleUnitDied; // 중복 구독 방지
+                    u.OnDied += HandleUnitDied;
+                }
+
+                Tile targetTile = gridManager.GetTileAt(s.gridPos);
+                u.ReturnToTile(targetTile); // 좌표 이동 + CurrentTile + occupyingUnit 세팅
+                u.SetHp(s.currentHp);       
+                u.SetHasActed(s.hasActed);
+            }
+            else
+            {
+                // 스냅샷 시점에도 이미 죽어있던 유닛 처리
+                if (u.gameObject.activeSelf)
+                {
+                    u.OnDied -= HandleUnitDied;
+                    allUnits.Remove(u);
+                    u.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        // 3. 난수 커서, 예측력, UI 상태 복원
+        BattleRNG.RestoreCursor(snap.rngCursor);
+        heroForesight.RestoreState(snap.foresightPoint, heroForesight.CurrentMax);
+        prevTile = null;
+        OnBattleForecastChanged?.Invoke(null);
+        ChangeState(InputState.Idle);
+        RefreshGlobalDangerZone();
+    }
+
+    private void OnGUI()
+    {
+        GUIStyle boxStyle = new GUIStyle(GUI.skin.box);
+        GUIStyle labelStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 15,
+            richText = true 
+        };
+        GUI.Box(new Rect(15, 15, 320, 115), "", boxStyle);
+        GUI.Label(new Rect(25, 22, 300, 25), $"상태: <b>{currentState}</b> | RNG 커서: {BattleRNG.Cursor}", labelStyle);
+        GUI.Label(new Rect(25, 47, 300, 25), $"되감기(Z) 가능 횟수: <b>{turnHistory.Snapshots.Count-1}</b>", labelStyle);
+
+        if (heroForesight != null)
+        {
+            GUI.Label(new Rect(25, 72, 300, 25),
+                $"<color=#66CCFF>예측력: {heroForesight.Current} / {heroForesight.CurrentMax}</color> (턴당 +{heroForesight.RegenPerTurn})", labelStyle);
+        }
+
+        string boostText = boostTier == 0 ? "OFF" : $"<color=#FFD700>{boostTier}단계 (명중 +{boostTier * 15}%, 치명 +{boostTier * 10}% | 비용 {boostTier})</color>";
+        GUI.Label(new Rect(25, 97, 300, 25), $"확률 보정(Q): {boostText}", labelStyle);
+
+        
+        Tile hovered = GetClickedTile();
+        if (selectedUnit != null && hovered != null && hovered.occupyingUnit != null && hovered.occupyingUnit.faction != selectedUnit.faction)
+        {
+            BattleForecast f = CombatCalculator.Simulate(
+                selectedUnit, hovered.occupyingUnit, selectedUnit.CurrentTile, hovered.occupyingUnit.CurrentTile,
+                boostTier * 5, boostTier * 5
+            );
+
+            GUI.Box(new Rect(15, 140, 320, 90), "", boxStyle);
+            GUI.Label(new Rect(25, 147, 300, 25), $"<b>[전투 예측]</b> 대상: {hovered.occupyingUnit.name}", labelStyle);
+            GUI.Label(new Rect(25, 172, 300, 25), $"내 공격: 피해 {f.damage} | 명중 <b>{f.hitChance}%</b> | 치명 <b>{f.critChance}%</b>", labelStyle);
+
+            string counterText = f.canCounter ? $"피해 {f.counterDamage} | 명중 {f.counterHitChance}% | 치명 {f.counterCritChance}%" : "반격 불가";
+            GUI.Label(new Rect(25, 197, 300, 25), $"적 반격: {counterText}", labelStyle);
+        }
+        
     }
 }

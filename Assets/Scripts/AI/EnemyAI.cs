@@ -16,8 +16,12 @@ public static class EnemyAI
     public static AIAction DecideAction(Unit unit, UnitAI unitAI, GridManager gridManager, List<Unit> allUnits)
     {
         // 1. 살아있는 플레이어 유닛 목록 추리기
-        AIPersonality personality = unit.Personality;
-        if (personality == null) return null;
+        AIPersonality personality = unitAI.Personality;
+        if (personality == null) 
+        {
+            Debug.Log($"{unit.name}의 personality 없음");
+            return null;
+        }
 
         List<Unit> players = new List<Unit>();
         foreach (Unit u in allUnits)
@@ -25,7 +29,11 @@ public static class EnemyAI
             if (u != null && u.faction == Faction.Player)
                 players.Add(u);
         }
-        if (players.Count == 0) return null;
+        if (players.Count == 0) 
+        {
+            Debug.Log($"플레이어 유닛 없다고 판정");
+            return null;
+        }
 
         // 2. 이동 가능한 타일 후보 모으기 (제자리 포함!)
         
@@ -59,6 +67,7 @@ public static class EnemyAI
                     score = positionScore,
                     cameFrom = cameFrom
                 };
+                Debug.Log("best move only action 갱신");
             }
 
             if (!personality.CanAttack) continue;
@@ -80,12 +89,14 @@ public static class EnemyAI
                         cameFrom = cameFrom
                     };
                 }
+                Debug.Log("best attack only action 갱신");
             }
         }
         // 4. 이동 정책 및 최종 우선순위 결정
         // 대기 요격형(AttackRangeOnly)인데 공격할 수 있는 적이 없으면 제자리 대기
         if (personality.MovePolicy == MovePolicy.AttackRangeOnly && bestAttackAction == null)
         {
+            Debug.Log("대기 요격형인데 할거 없어서 대기");
             return new AIAction
             {
                 targetTile = unit.CurrentTile,
@@ -97,9 +108,13 @@ public static class EnemyAI
 
         // 공격할 수 있는 각이 1개라도 나왔으면 그중 최고 점수 반환
         if (bestAttackAction != null && bestAttackAction.score >= bestMoveOnlyAction.score)
+        {
+            Debug.Log("attack only action 반환");
             return bestAttackAction;
+        }
 
         // 
+        Debug.Log("move only action 반환");
         return bestMoveOnlyAction;
   }
 

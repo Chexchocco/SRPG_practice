@@ -37,7 +37,7 @@ public class Tile : MonoBehaviour
         // 체커보드 패턴으로 칸 구분하기 쉽게 색상 지정
         bool isOffset = (gridPos.x + gridPos.y) % 2 == 1;
         //
-        if(tileData.TerrainColor != null)
+        if(tileData != null)
         {
             defaultColor = isOffset ? Color.Lerp(TerrainColor, Color.black, 0.08f) : TerrainColor;
         }

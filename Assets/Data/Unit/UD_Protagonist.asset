@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a7f34e998a330944fb7a43b9118fdf88, type: 3}
+  m_Name: UD_Protagonist
+  m_EditorClassIdentifier: Assembly-CSharp::UnitData
+  <UnitName>k__BackingField: 
+  <Element>k__BackingField: 0
+  <AttackPower>k__BackingField: 40
+  <AttackRange>k__BackingField: 1
+  <MoveRange>k__BackingField: 5
+  <MoveSpeed>k__BackingField: 5
+  <MoveType>k__BackingField: 0
+  <MaxHp>k__BackingField: 100
+  <Atk>k__BackingField: 15
+  <Def>k__BackingField: 8
+  <Wis>k__BackingField: 10
+  <Spr>k__BackingField: 8
+  <Agl>k__BackingField: 10
+  <Luk>k__BackingField: 5
+  <AttackOffsets>k__BackingField:
+  - {x: 0, y: 1}
+  - {x: 0, y: -1}
+  - {x: -1, y: 0}
+  - {x: 1, y: 0}
+  <UnitColor>k__BackingField: {r: 0.6367924, g: 0.7226415, b: 1, a: 1}
+  <isProtagonist>k__BackingField: 1

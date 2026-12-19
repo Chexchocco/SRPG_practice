@@ -14,7 +14,6 @@ public class Unit : MonoBehaviour
     public Faction faction = Faction.Player;
 
     [SerializeField] private UnitData unitData;
-    [SerializeField] private AIPersonality aIPersonality;
 
 
     public int CurrentHp { get; private set; }  
@@ -23,8 +22,6 @@ public class Unit : MonoBehaviour
     /// <summary>
     /// </summary>
     //
-    public AIPersonality Personality => aIPersonality;
-    public int AttackPower => unitData.AttackPower;
     public int AttackRange => unitData.AttackRange; 
     public List<Vector2Int> AttackOffsets => unitData.AttackOffsets;
 
@@ -66,7 +63,7 @@ public class Unit : MonoBehaviour
     {
         if(startTile == null)
         {
-            Debug.Log($"{UnitName} 배치 불가");
+            Debug.Log($"{(data != null ? data.UnitName : "Unknown")} 배치 불가");
             return;
         }
         unitData = data;
@@ -162,7 +159,8 @@ public class Unit : MonoBehaviour
     }
 
     public void ReturnToTile(Tile originalTile)
-    {
+    {   
+        if (CurrentTile != null) CurrentTile.occupyingUnit = null;
         CurrentTile.occupyingUnit = null;
         CurrentTile = originalTile;
         originalTile.occupyingUnit = this;
@@ -192,21 +190,6 @@ public class Unit : MonoBehaviour
         SetHasMoved(true);
     }
 
-    public void Attack(Unit target)
-    {
-        if(target == null)
-        {
-            return;
-        }
-        Debug.Log($"{UnitName}이 {target.UnitName} 공격해 {AttackPower}만큼 피해입힘");
-        target.TakeDamage(AttackPower);
-        SetHasActed(true);
-        // TODO 4:
-        // 1) target이 null이면 return
-        // 2) 콘솔에 공격 로그 출력 (누가 누구에게 몇 데미지)
-        // 3) target.TakeDamage(attackPower) 호출
-        // 4) 공격했으므로 SetHasActed(true) 호출
-    }
 
     public void TakeDamage(int damage)
     {
@@ -214,10 +197,7 @@ public class Unit : MonoBehaviour
         // 1) CurrentHp에서 damage 차감 (0 밑으로 내려가지 않게 처리)
         // 2) 콘솔에 남은 HP 로그 출력
         // 3) CurrentHp <= 0 이면 OnDied?.Invoke(this); 로 사망 이벤트 발행
-        CurrentHp = Mathf.Max(0, CurrentHp - damage);
-        
-        if (hpBarFill != null)
-            hpBarFill.fillAmount = (float)CurrentHp / MaxHp;
+        SetHp(CurrentHp-damage);
         
         if(CurrentHp <= 0)
         {
@@ -225,6 +205,14 @@ public class Unit : MonoBehaviour
         }
 
     }
+
+    public void SetHp(int hp)
+    {
+        CurrentHp = Mathf.Clamp(hp, 0, MaxHp);
+        if (hpBarFill != null)
+            hpBarFill.fillAmount = (float)CurrentHp / MaxHp;
+    }
+
 
 
     //// 그래픽 관련
@@ -254,5 +242,18 @@ public class Unit : MonoBehaviour
     //    false면 원래 색상(baseColor)으로 복구
     }   
 
+
+
+    //  턴 시작/종료 관련
+    public event Action OnTurnStart, OnTurnEnd;
+
+    public void NotifyTurnStart()
+    {
+        OnTurnStart?.Invoke();
+    }
+    public void NotifyTurnEnd()
+    {
+        OnTurnEnd?.Invoke();
+    }
 
 }

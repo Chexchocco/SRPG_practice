@@ -551,11 +551,11 @@ MonoBehaviour:
   spawnList:
   - gridPos: {x: 3, y: 3}
     faction: 0
-    unitData: {fileID: 11400000, guid: d2e7784b033c86342b9ce3157f22d3d1, type: 2}
+    unitData: {fileID: 11400000, guid: 617d5a1f732d176428fe9cf66d60103d, type: 2}
     personality: {fileID: 0}
   - gridPos: {x: 3, y: 4}
     faction: 0
-    unitData: {fileID: 11400000, guid: d2e7784b033c86342b9ce3157f22d3d1, type: 2}
+    unitData: {fileID: 11400000, guid: 2d1d871c79f10df4e8280062b9a662b8, type: 2}
     personality: {fileID: 0}
   - gridPos: {x: 7, y: 6}
     faction: 1
