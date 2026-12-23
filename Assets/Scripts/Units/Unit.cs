@@ -4,6 +4,7 @@ using UnityEngine.UI;
 using System.Collections; 
 using System.Collections.Generic;
 using UnityEngine.InputSystem;
+using Unity.VisualScripting;
 
 
 public enum Faction { Player, Enemy}
@@ -14,32 +15,33 @@ public class Unit : MonoBehaviour
     public Faction faction = Faction.Player;
 
     [SerializeField] private UnitData unitData;
-
+    [SerializeField] private UnitStats unitStats;
+    public UnitStats Stats => unitStats;
 
     public int CurrentHp { get; private set; }  
+    public int MaxHp => unitStats != null ? unitStats.MaxHp : unitData.MaxHp;
+    public int Atk => Mathf.Max(0, (unitStats != null ? unitStats.Atk : unitData.Atk) + (Status != null ? Status.GetAtkModifier() : 0));
+    public int Def => Mathf.Max(0, (unitStats != null ? unitStats.Def : unitData.Def) + (Status != null ? Status.GetDefModifier() : 0));
+    public int Wis => unitStats != null ? unitStats.Wis : unitData.Wis;
+    public int Spr => unitStats != null ? unitStats.Spr : unitData.Spr;
+    public int Agl => unitStats != null ? unitStats.Agl : unitData.Agl;
+    public int Luk => unitStats != null ? unitStats.Luk : unitData.Luk;
 
-
-    /// <summary>
-    /// </summary>
-    //
-    public int AttackRange => unitData.AttackRange; 
+    
     public List<Vector2Int> AttackOffsets => unitData.AttackOffsets;
 
     public string UnitName => unitData.UnitName;
     public int MoveRange => unitData.MoveRange;
 
-    public int MaxHp =>unitData.MaxHp;
     public float MoveSpeed => unitData.MoveSpeed;
-    public int Atk => unitData.Atk;
-    public int Def => unitData.Def;
-    public int Wis => unitData.Wis;
-    public int Spr => unitData.Spr;
-    public int Agl => unitData.Agl;
-    public int Luk => unitData.Luk;
-
+    
+    public List<SkillData> Skills => unitData != null ? unitData.startingSkills : null;
 
     public MoveType MoveType => unitData.MoveType;
     
+
+    public UnitStatus Status { get; private set; }
+
 
     [Header("Visual")]
     [SerializeField] private SpriteRenderer spriteRenderer;
@@ -50,15 +52,16 @@ public class Unit : MonoBehaviour
     public bool HasActed { get; private set; }
     private Color baseColor;
 
-    public event Action<Unit> OnDied;
+    public event Action<Unit , Unit> OnDied;
 
     
     // HP 바 부분 임시
     [SerializeField] private Image hpBarFill;
 
-    /// <summary>
-    /// 1. 유닛을 특정 타일에 처음 배치할 때 호출
-    /// </summary>
+
+    //이벤트부분
+    
+
     public void Init(Tile startTile, UnitData data)
     {
         if(startTile == null)
@@ -66,11 +69,21 @@ public class Unit : MonoBehaviour
             Debug.Log($"{(data != null ? data.UnitName : "Unknown")} 배치 불가");
             return;
         }
+        
         unitData = data;
+        unitStats = new UnitStats(data);
+        unitStats.OnMaxHpIncreased += (amount) => SetHp(CurrentHp + amount);
+        
         CurrentTile = startTile;
         CurrentHp = MaxHp;
 
         startTile.occupyingUnit = this;
+        Status = GetComponent<UnitStatus>();
+
+        if(Status ==null)
+        {
+            Debug.Log($"{name} 프리팹에 UnitStatus가 미부착");
+        }
 
         Vector3 targetPos = startTile.transform.position;
         transform.position = new Vector3(targetPos.x, targetPos.y, transform.position.z);
@@ -191,7 +204,7 @@ public class Unit : MonoBehaviour
     }
 
 
-    public void TakeDamage(int damage)
+    public void TakeDamage(int damage, Unit attacker = null)
     {
         // TODO 5:
         // 1) CurrentHp에서 damage 차감 (0 밑으로 내려가지 않게 처리)
@@ -201,7 +214,7 @@ public class Unit : MonoBehaviour
         
         if(CurrentHp <= 0)
         {
-            OnDied?.Invoke(this);
+            OnDied?.Invoke(this, attacker);
         }
 
     }

@@ -8,11 +8,12 @@ public struct UnitSnapshot //유닛 정보 저장
     public int currentHp;
     public bool hasActed;
     public bool isAlive;
+    public List<StatusEffect> statuses;
 }
 
 public class TurnSnapshot
 {
-    public string description; // UI 표시용 (예: "검사 공격 전", "궁수 대기 전")
+    public string description; // UI 표시용 
     public int turnNumber;
     public int rngCursor;
     public int foresightPoint;
@@ -37,6 +38,7 @@ public class TurnHistory
         TurnSnapshot snap = new TurnSnapshot
         {
             description = desc,
+            turnNumber= turnCount,
             rngCursor = rngCursor,
             foresightPoint = foresight
         };
@@ -45,7 +47,6 @@ public class TurnHistory
         {
             if (u == null) continue;
 
-            // 방금 명령을 내린 유닛은 이동 전 좌표(originTile)와 행동 전(false) 상태로 기록
             Vector2Int pos = (u == actingUnit && originTile != null) ? originTile.GridPos : u.CurrentTile.GridPos;
             bool acted = (u == actingUnit) ? false : u.HasActed;
 
@@ -55,7 +56,8 @@ public class TurnHistory
                 gridPos = pos,
                 currentHp = u.CurrentHp,
                 hasActed = acted,
-                isAlive = u.gameObject.activeSelf
+                isAlive = u.gameObject.activeSelf,
+                statuses = u.Status != null ? u.Status.GetClonedEffects() : null
             });
         }
 

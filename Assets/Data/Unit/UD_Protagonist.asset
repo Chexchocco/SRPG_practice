@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a7f34e998a330944fb7a43b9118fdf88, type: 3}
   m_Name: UD_Protagonist
   m_EditorClassIdentifier: Assembly-CSharp::UnitData
-  <UnitName>k__BackingField: 
+  <UnitName>k__BackingField: "\uC8FC\uC778\uACF5"
   <Element>k__BackingField: 0
   <AttackPower>k__BackingField: 40
   <AttackRange>k__BackingField: 1
@@ -20,12 +20,22 @@ MonoBehaviour:
   <MoveSpeed>k__BackingField: 5
   <MoveType>k__BackingField: 0
   <MaxHp>k__BackingField: 100
-  <Atk>k__BackingField: 15
+  <Atk>k__BackingField: 30
   <Def>k__BackingField: 8
   <Wis>k__BackingField: 10
   <Spr>k__BackingField: 8
   <Agl>k__BackingField: 10
   <Luk>k__BackingField: 5
+  hpGrowth: 4
+  atkGrowth: 2
+  defGrowth: 1
+  wisGrowth: 1
+  sprGrowth: 1
+  aglGrowth: 2
+  lukGrowth: 1
+  statRnTable: 4600000052000000590000001c0000003200000043000000080000000e0000003a0000000b00000026000000610000000a00000061000000370000001100000020000000310000002e0000004a000000440000000e000000200000004c0000003f00000015000000150000002d00000034000000320000003200000002000000460000000a0000002000000013000000160000004800000009000000340000004c000000170000002000000052000000570000004500000047000000610000004e000000120000000f0000001c00000011000000040000002b00000017000000150000005f0000006300000020000000450000002c00000046000000110000005f0000001b00000057000000340000005e000000020000004b000000190000002c0000003c000000310000005700000023000000050000003e0000001f000000490000006300000021000000140000002d000000020000003e000000150000000e0000000500000044000000610000001f00000006000000630000001b0000001e0000002b0000001d0000003d000000
+  startingSkills:
+  - {fileID: 11400000, guid: f8e6d9ebd9d1b174bb6d09eeccae8a98, type: 2}
   <AttackOffsets>k__BackingField:
   - {x: 0, y: 1}
   - {x: 0, y: -1}
@@ -33,3 +43,5 @@ MonoBehaviour:
   - {x: 1, y: 0}
   <UnitColor>k__BackingField: {r: 0.6367924, g: 0.7226415, b: 1, a: 1}
   <isProtagonist>k__BackingField: 1
+  <baseMaxForesight>k__BackingField: 100
+  <foresightRegen>k__BackingField: 10

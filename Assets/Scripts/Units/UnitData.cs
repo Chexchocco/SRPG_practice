@@ -45,6 +45,21 @@ public class UnitData : ScriptableObject
     [field: SerializeField] public int Luk { get; private set; } = 5;      // 운 (치명/저항)
 
 
+    [Header("고정성장치")]
+    public int hpGrowth = 4;
+    public int atkGrowth = 2;
+    public int defGrowth = 1;
+    public int wisGrowth = 1;
+    public int sprGrowth = 1;
+    public int aglGrowth = 2;
+    public int lukGrowth = 1;
+
+    [Header("난수테이블")]
+    [SerializeField] private int[] statRnTable;
+    public int[] StatRnTable => statRnTable;
+
+    [Header("스킬관련")]
+    public List<SkillData> startingSkills;
 
     [Header("공격 가능 상대 좌표")]
     [field: SerializeField] public List<Vector2Int> AttackOffsets { get; private set; } = new()
@@ -63,10 +78,25 @@ public class UnitData : ScriptableObject
     [field: SerializeField] public int foresightRegen { get; private set; } = 10;
 
 
+    private void OnValidate()
+    {
+        // 에셋 생성 시 테이블이 비어 있으면 자동으로 100개 생성해 에셋에 저장
+        if (statRnTable == null || statRnTable.Length == 0)
+        {
+            RegenerateRnTable();
+        }
+    }
 
 
-
-
+    [ContextMenu("Regenerate RN Table")]
+    public void RegenerateRnTable()
+    {
+        statRnTable = new int[100];
+        for (int i = 0; i < statRnTable.Length; i++)
+        {
+            statRnTable[i] = UnityEngine.Random.Range(0, 100);
+        }
+    }
 
 
     #if UNITY_EDITOR
