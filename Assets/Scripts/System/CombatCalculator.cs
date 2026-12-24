@@ -36,12 +36,12 @@ public static class CombatCalculator
         Vector2Int relPos = atkTile.GridPos - defTile.GridPos;
         forecast.attacker = attacker;
         forecast.defender = defender;
-
+        forecast.damage = 0;
         forecast.canCounter = defender.AttackOffsets.Contains(relPos);
         forecast.counterDamage = forecast.canCounter ? CalculateDamage(defender, attacker, defTile, atkTile) : 0;
 
-        forecast.hitChance = Mathf.Clamp(Mathf.RoundToInt((float)attacker.Agl / Mathf.Max(1, defender.Agl) * 90f), 0, 100);
-        forecast.critChance = Mathf.Clamp(Mathf.RoundToInt((float)attacker.Luk / Mathf.Max(1, defender.Luk) * 90f), 0, 100);
+        int baseHit = Mathf.Clamp(Mathf.RoundToInt((float)attacker.Agl / Mathf.Max(1, defender.Agl) * 90f), 0, 100);
+        int baseCrit = Mathf.Clamp(Mathf.RoundToInt((float)attacker.Luk / Mathf.Max(1, defender.Luk) * 90f), 0, 100);
 
         forecast.attackerAfterHp = Mathf.Max(0, atkCurrentHp - forecast.counterDamage);
 
@@ -52,20 +52,28 @@ public static class CombatCalculator
         {
             forecast.damage =CalculateDamage(attacker, defender, atkTile, defTile);
             forecast.defenderAfterHp = Mathf.Max(0, defCurrentHp - forecast.damage);
-            forecast.hitChance = Mathf.Clamp(80 + (attacker.Agl - defender.Agl) * 2, 0, 100);
-            forecast.critChance = Mathf.Clamp(attacker.Luk - defender.Luk, 0, 100);
+
+            forecast.hitChance = baseHit;
+            forecast.critChance = baseCrit;
+
             forecast.canCounter = true;
             
         }
         else
         {
+            int skillHitBonus = skill != null ? skill.hitBonus : 0;
+            int skillCritBonus = skill != null ? skill.critBonus : 0;
             forecast.canCounter = skill.canBeCountered;
+
+            forecast.hitChance = Mathf.Clamp(baseHit + bonusHit + skillHitBonus, 0, 100);
+            forecast.critChance = Mathf.Clamp(baseCrit + bonusCrit + skillCritBonus, 0, 100);
+
             foreach (SkillEffect effect in skill.effects)
             {
                 effect.ModifyForecast(ref forecast, attacker, defender);
-                forecast.defenderAfterHp = Mathf.Max(0, defCurrentHp - forecast.damage);
                 //조금 구조가 이상한데 나중에 깔끔하게 하자
             }
+            forecast.defenderAfterHp = Mathf.Max(0, defCurrentHp - forecast.damage);
             
         }
 

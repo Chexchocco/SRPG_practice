@@ -21,6 +21,10 @@ public class SkillData : ScriptableObject
     public SkillTargetType targetType = SkillTargetType.Enemy;
     public List<Vector2Int> rangeOffsets = new List<Vector2Int> { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
     public List<Vector2Int> areaOffsets = new List<Vector2Int> { Vector2Int.zero }; // 단일기는 (0,0)만 유지
+   
+    [Header("Combat Modifiers")]
+    public int hitBonus = 0;
+    public int critBonus = 0;
     public bool canBeCountered = false;
 
     [Header("Effects")]
@@ -47,7 +51,7 @@ public class SkillData : ScriptableObject
         return result;
     }
 
-    //
+    //임시 인스펙터용 
     [ContextMenu("Effects/Add Damage Effect")]
     private void AddDamageEffect() => effects.Add(new DamageEffect());
 
@@ -56,4 +60,6 @@ public class SkillData : ScriptableObject
 
     [ContextMenu("Effects/Add Heal Effect")]
     private void AddHealEffect() => effects.Add(new HealEffect());
+    [ContextMenu("Effects/Add Cleanse Effect")]
+    private void AddCleanseEffect() => effects.Add(new CleanseEffect());
 }

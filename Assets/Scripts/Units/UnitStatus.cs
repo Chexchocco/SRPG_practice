@@ -127,7 +127,7 @@ public class UnitStatus : MonoBehaviour
     }
 
     public void RestoreEffects(List<StatusEffect> savedEffects)
-    {
+    {//rewind 용으로 복구하는거임.
         activeEffects.Clear();
         if (savedEffects == null) return;
         foreach (StatusEffect effect in savedEffects)
@@ -138,5 +138,17 @@ public class UnitStatus : MonoBehaviour
     {
         StatusEffect found = activeEffects.Find(e => e.type == type);
         return found != null ? found.Clone() : null;
+    }
+
+    public void ClearAllDebuffs()
+    {
+        //디버프 다 제거
+        activeEffects.Clear();
+    }
+    public void RemoveStatus(StatusType targetStatusType)
+    {
+        //하나 제거이긴한데 일단은 조조전처럼 한 종류의 디버프를 지정해서 제거? 같은 느낌
+        activeEffects.RemoveAll(s => s.type == targetStatusType);
+
     }
 }

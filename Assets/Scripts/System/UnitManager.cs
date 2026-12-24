@@ -23,6 +23,7 @@ public struct UnitCommand
     public Tile destinationTile;    // 이동할 목적지 타일
     public CommandType type;        // 대기, 공격, 기술, 도구
     public Unit targetUnit;         // 대상 유닛 (대기면 null)
+    public Tile targetTile; //대상 타일(빈 땅에 쏘는 기술같은거)
     public int bonusHit;            // 예측력 명중 보정치
     public int bonusCrit;           // 예측력 치명 보정치
     public SkillData skill;
@@ -490,7 +491,7 @@ public class UnitManager : MonoBehaviour
                 StartCoroutine(ExecuteAttackRoutine(cmd));
                 break;
             case CommandType.Skill:
-                StartCoroutine(ExecuteAttackRoutine(cmd));
+                StartCoroutine(ExecuteSkillRoutine(cmd));
                 break;
             // 나중에 Skill, Item이 추가되어도 여기에 case만 한 줄씩 늘리면 스냅샷은 자동 적용!
         }
@@ -735,11 +736,16 @@ public class UnitManager : MonoBehaviour
 
 
     }
-
-    private IEnumerator ExecuteAttackRoutine(UnitCommand cmd)
+    private IEnumerator ExecuteSkillRoutine(UnitCommand cmd)
     {
-        if (cmd.skill != null && cmd.skill.targetType != SkillTargetType.Enemy)
+        if(cmd.skill == null)
         {
+            Debug.Log("스킬 미지정");
+            yield break;
+
+        }
+        if(cmd.skill.targetType != SkillTargetType.Enemy)
+        { //힐이나 버프같은거?
             foreach (Tile tile in cmd.skill.GetAffectedTiles(cmd.targetUnit.CurrentTile, gridManager))
             {
                 if (tile.occupyingUnit == null) continue;
@@ -751,9 +757,61 @@ public class UnitManager : MonoBehaviour
             yield break;
         }
 
+        
+
+        Tile centerTile = cmd.targetTile != null ? cmd.targetTile : cmd.targetUnit.CurrentTile;
+        bool anyHit = false;
 
         BattleForecast forecast = CombatCalculator.Simulate(
-        cmd.actor, cmd.targetUnit, cmd.actor.CurrentTile, cmd.targetUnit.CurrentTile, rewindManager.GetBoostTier()* 5,rewindManager.GetBoostTier()* 5 , selectedSkill
+        cmd.actor, cmd.targetUnit, cmd.actor.CurrentTile, cmd.targetUnit.CurrentTile, rewindManager.GetBoostTier()* 5,rewindManager.GetBoostTier()* 5, cmd.skill
+        );
+        
+        foreach (SkillEffect effect in cmd.skill.effects)
+        { //데미지 적용 부분
+            if (effect is DamageEffect dmgEffect)
+            {
+                int singleDamage = dmgEffect.CalculateSingleHitDamage(cmd.actor, cmd.targetUnit);
+
+                for (int i = 0; i < dmgEffect.hitCount; i++)
+                {
+                    if (cmd.targetUnit.CurrentHp <= 0) break;
+
+                    if (BattleRNG.NextRN() <= forecast.hitChance)
+                    {
+                        anyHit = true;
+                        bool isCrit = BattleRNG.NextRN() <= forecast.critChance;
+                        int finalDamage = isCrit ? singleDamage * 2 : singleDamage;
+                        cmd.targetUnit.TakeDamage(finalDamage, cmd.actor);
+                    }
+                }
+            }
+        }
+
+
+        bool hasDamageEffect = cmd.skill.effects.Exists(e => e is DamageEffect);
+        bool canApplySubEffects = hasDamageEffect ? anyHit : (BattleRNG.NextRN() <= forecast.hitChance);
+
+        if (canApplySubEffects && cmd.targetUnit.CurrentHp > 0)
+        { //1타라도 명중시 일단 부가효과 적용? 다단히트 기술에 대한 설꼐는 나중에 고민. 일단은 뎀없는 스킬 예외처리
+             foreach (SkillEffect effect in cmd.skill.effects)
+            {
+                if (effect is DamageEffect) continue;
+                effect.Apply(cmd.actor, cmd.targetUnit, centerTile);
+            }
+        }
+
+
+        yield return new WaitForSeconds(0.3f);
+        CompleteUnitAction(cmd.actor);
+    }
+
+
+    private IEnumerator ExecuteAttackRoutine(UnitCommand cmd)
+    {
+       
+
+        BattleForecast forecast = CombatCalculator.Simulate(
+        cmd.actor, cmd.targetUnit, cmd.actor.CurrentTile, cmd.targetUnit.CurrentTile, rewindManager.GetBoostTier()* 5,rewindManager.GetBoostTier()* 5
         );
 
 
@@ -763,14 +821,7 @@ public class UnitManager : MonoBehaviour
             int finalDamage = isCrit ? forecast.damage * 2 : forecast.damage;
             cmd.targetUnit.TakeDamage(finalDamage, cmd.actor);
 
-            if (cmd.skill != null && cmd.targetUnit.CurrentHp > 0)
-            {
-                foreach (SkillEffect effect in cmd.skill.effects)
-                {
-                    if (effect is DamageEffect) continue; 
-                    effect.Apply(cmd.actor, cmd.targetUnit, cmd.targetUnit.CurrentTile);
-                }
-            }
+            
         }
         else
         {

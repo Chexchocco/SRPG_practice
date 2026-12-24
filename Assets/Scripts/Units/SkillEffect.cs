@@ -16,10 +16,9 @@ public class DamageEffect : SkillEffect
 {
     public float powerMultiplier = 1.5f;
     public bool isMagical = false;
-    public int hitBonus = 0;
-    public int critBonus = 0;
+    [Min(1)] public int hitCount = 1; // 디폴트 1타
 
-    private int CalculateDamage(Unit caster, Unit target)
+    public int CalculateSingleHitDamage(Unit caster, Unit target)
     {
         int raw = isMagical ? (caster.Wis - target.Spr) : (caster.Atk - target.Def);
         return Mathf.Max(1, (int)(raw * powerMultiplier));
@@ -28,44 +27,30 @@ public class DamageEffect : SkillEffect
     public override void Apply(Unit caster, Unit target, Tile targetTile)
     {
         if (target == null) return;
-        target.TakeDamage(CalculateDamage(caster, target), caster);
+        target.TakeDamage(  CalculateSingleHitDamage(caster, target) * hitCount  , caster);
     }
 
     public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target)
     {
-        forecast.damage = CalculateDamage(caster, target);
-        forecast.hitChance = Mathf.Clamp(80 + (caster.Agl - target.Agl) * 2 + hitBonus, 0, 100);
-        forecast.critChance = Mathf.Clamp(caster.Luk - target.Luk + critBonus, 0, 100);
+        forecast.damage += CalculateSingleHitDamage(caster, target) * hitCount;
     }
 }
 
 [Serializable]
 public class StatusApplyEffect : SkillEffect
 {
-    public StatusType type = StatusType.Stun;
-    public int remainingTurns = 1;
-    public int atkMod = 0, defMod = 0, aglMod = 0; //임시로
-    public bool lockForesight = false, lockMove = false, lockSkill = false;
-
+    public StatusEffect status; // UnitStatus.cs에 정의된 상태이상/버프 구조체 (타입, 지속턴, 수치 포함)
     [Range(1, 100)] public int applyChance = 100;
+    public int remainingTurns = 1;
+    public bool lockForesight = false, lockMove = false, lockSkill = false;
 
     public override void Apply(Unit caster, Unit target, Tile targetTile)
     {
         if (target == null || target.Status == null) return;
 
-        if(BattleRNG.NextRN() <= applyChance)
+        if (BattleRNG.NextRN() <= applyChance)
         {
-            target.Status.AddStatus(new StatusEffect
-            {
-                type = type,
-                remainingTurns = remainingTurns,
-                atkMod = atkMod,
-                defMod = defMod,
-                aglMod = aglMod,
-                lockForesight =lockForesight,
-                lockMove = lockMove,
-                lockSkill = lockSkill
-            });
+            target.Status.AddStatus(status);
         }
     }
 }
@@ -76,10 +61,33 @@ public class HealEffect : SkillEffect
     public int baseHeal = 10;
     public float wisRatio = 0.5f;
 
+    // foreacst 는 damage 만 하고, heal은 아래 함수로 해서 ui나 호버 등에 쓰기 simulate 건너뛰기
+    public int CalculateHeal(Unit caster)
+    {
+        return Mathf.Max(1, baseHeal + Mathf.RoundToInt(caster.Wis * wisRatio));
+    }
+
     public override void Apply(Unit caster, Unit target, Tile targetTile)
     {
         if (target == null) return;
-        int finalHeal = (int)(baseHeal + (caster.Wis * wisRatio));
-        target.SetHp(target.CurrentHp + finalHeal);
+        int healAmount = CalculateHeal(caster);
+        target.SetHp(target.CurrentHp + healAmount);
+    }
+}
+
+[Serializable]
+public class CleanseEffect : SkillEffect
+{
+    public bool removeAll = false;
+    public StatusType targetStatusType; // removeAll이 false일 때 특정 상태이상만 해제
+
+    public override void Apply(Unit caster, Unit target, Tile targetTile)
+    {
+        if (target == null || target.Status == null) return;
+
+        if (removeAll)
+            target.Status.ClearAllDebuffs(); // UnitStatus에 만든 전체 해제 메서드 호출
+        else
+            target.Status.RemoveStatus(targetStatusType);
     }
 }
