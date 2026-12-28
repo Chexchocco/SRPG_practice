@@ -24,7 +24,7 @@ public class Unit : MonoBehaviour
     public int Def => Mathf.Max(0, (unitStats != null ? unitStats.Def : unitData.Def) + (Status != null ? Status.GetDefModifier() : 0));
     public int Wis => unitStats != null ? unitStats.Wis : unitData.Wis;
     public int Spr => unitStats != null ? unitStats.Spr : unitData.Spr;
-    public int Agl => unitStats != null ? unitStats.Agl : unitData.Agl;
+    public int Agl => Mathf.Max(0, (unitStats != null ? unitStats.Agl : unitData.Agl) + (Status != null ? Status.GetAglModifier() : 0));
     public int Luk => unitStats != null ? unitStats.Luk : unitData.Luk;
 
     
@@ -50,6 +50,7 @@ public class Unit : MonoBehaviour
     public Tile CurrentTile { get; private set; }
     public bool HasMoved { get; private set; }
     public bool HasActed { get; private set; }
+    public Vector2Int LastMoveDir { get; private set; }// 마지막 이동방향
     private Color baseColor;
 
     public event Action<Unit , Unit> OnDied;
@@ -154,30 +155,33 @@ public class Unit : MonoBehaviour
         }
         return 1;
     }
-
+    
 
 
     public void MoveAlongPath(List<Tile> path)
     {
         if (path == null || path.Count == 0 || IsMoving) return;
 
-        // 1) 논리적 데이터(타일 점유)는 출발할 때 미리 목적지로 갱신해 두면 꼬이지 않음
         Tile destination = path[path.Count - 1];
+        Tile prev = path.Count >= 2 ? path[path.Count - 2] : CurrentTile;
+        if (prev != null)
+            LastMoveDir = destination.GridPos - prev.GridPos;
+
         if (CurrentTile != null) CurrentTile.occupyingUnit = null;
         CurrentTile = destination;
         destination.occupyingUnit = this;
 
-        // 2) 시각적 이동(코루틴) 시작
+        
         StartCoroutine(MoveRoutine(path));
     }
 
     public void ReturnToTile(Tile originalTile)
     {   
         if (CurrentTile != null) CurrentTile.occupyingUnit = null;
-        CurrentTile.occupyingUnit = null;
         CurrentTile = originalTile;
         originalTile.occupyingUnit = this;
         transform.position = new Vector3(originalTile.transform.position.x, originalTile.transform.position.y, transform.position.z);
+        LastMoveDir = Vector2Int.zero; // 추후에 다른 용도로 더 쓰게 도ㅓㅣ면 바꿔야할듯 lastmovedir
         SetHasMoved(false);
     }
 
@@ -245,6 +249,7 @@ public class Unit : MonoBehaviour
         if(acted == true)
         {
             HasMoved = true;
+            LastMoveDir = Vector2Int.zero;
             spriteRenderer.color= Color.Lerp(baseColor, Color.black, 0.3f);
         }
         else
@@ -257,16 +262,29 @@ public class Unit : MonoBehaviour
 
 
 
+
     //  턴 시작/종료 관련
-    public event Action OnTurnStart, OnTurnEnd;
+    public event Action OnTurnStart, OnTurnEnd, OnActionEnd;
 
     public void NotifyTurnStart()
     {
-        OnTurnStart?.Invoke();
+        OnTurnStart?.Invoke(); // 일단 지금 예측력 회복은 요거로 호출이긴한데, 나중에 구조 바꾸고 event로 할만한거만(ui라든가) 구독해서 쓰기
+
+        Status.HandleTurnStart();
     }
     public void NotifyTurnEnd()
     {
         OnTurnEnd?.Invoke();
+    }
+    public void NotifyActionEnd()
+    {
+        OnActionEnd?.Invoke();
+        if(CurrentHp <=0 ) return;
+        // 턴종 시 효과인데 적용순서+낮지 않은 의존성 고려해서 그냥 여기서 호출 다 해주기(순서 맞춰서)
+        
+        
+        Status.HandleActionEnd();
+
     }
 
 }

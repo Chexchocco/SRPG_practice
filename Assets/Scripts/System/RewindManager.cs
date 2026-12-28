@@ -72,6 +72,7 @@ public class RewindManager : MonoBehaviour
                 u.ReturnToTile(targetTile);
                 u.SetHp(s.currentHp);
                 u.SetHasActed(s.hasActed);
+                u.Stats.RestoreSnapshot(s.statSnapshot);
             }
             else if (u.gameObject.activeSelf)
             {
@@ -100,14 +101,12 @@ public class RewindManager : MonoBehaviour
             Debug.Log("예측력이 부족합니다.");
             return false;
         }
-
+        StatusEffect carriedExhausted = ExtractHeroExhausted(turnHistory.Snapshots[turnHistory.Snapshots.Count - 1]);
+        
         TurnSnapshot snap = turnHistory.RewindTo(previewSnapshotIndex);
         if (snap == null) return false;
 
         int turnDiff = turnManager.TurnCount - snap.turnNumber;
-        StatusEffect carriedExhausted = (heroUnit != null && heroUnit.Status != null)
-            ? heroUnit.Status.GetStatusClone(StatusType.Exhausted)
-            : null;
 
         // 확정 시점의 시각 상태 반영 후 페널티 적용
         ApplySnapshotVisuals(previewSnapshotIndex);
@@ -129,12 +128,12 @@ public class RewindManager : MonoBehaviour
                     remainingTurns = 1,
                     atkMod = -2,
                     defMod = -2,
-                    lockForesight = true,
-                    lockSkill = false
                 });
                 turnManager.RestoreTurnCount(snap.turnNumber);
             }
         }
+
+        SyncHeroExhaustedToSnapshot(turnHistory.Snapshots[turnHistory.Snapshots.Count - 1]);
 
         BattleRNG.RestoreCursor(snap.rngCursor);
         previewSnapshotIndex = -1;
@@ -174,6 +173,50 @@ public class RewindManager : MonoBehaviour
     public int GetBoostTier()
     {
         return boostTier;
+    }
+
+
+    private StatusEffect ExtractHeroExhausted(TurnSnapshot presentSnap)
+    {
+        if (presentSnap == null || heroUnit == null) return null;
+
+        foreach (UnitSnapshot s in presentSnap.units)
+        {
+            if (s.unit != heroUnit || s.statuses == null) continue;
+
+            foreach (StatusEffect eff in s.statuses)
+            {
+                if (eff != null && eff.type == StatusType.Exhausted)
+                {
+                    return new StatusEffect
+                    {
+                        type = eff.type,
+                        remainingTurns = eff.remainingTurns,
+                        atkMod = eff.atkMod,
+                        defMod = eff.defMod
+                    };
+                }
+            }
+        }
+        return null;
+}
+
+    private void SyncHeroExhaustedToSnapshot(TurnSnapshot latestSnap)
+    {
+        if (latestSnap == null || heroUnit == null || heroUnit.Status == null) return;
+
+        StatusEffect currentExhausted = heroUnit.Status.GetStatusClone(StatusType.Exhausted);
+        if (currentExhausted == null) return;
+
+        foreach (UnitSnapshot s in latestSnap.units)
+        {
+            if (s.unit == heroUnit && s.statuses != null)
+            {
+                s.statuses.RemoveAll(e => e != null && e.type == StatusType.Exhausted);
+                s.statuses.Add(currentExhausted);
+                break;
+            }
+        }
     }
 
 

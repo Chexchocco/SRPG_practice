@@ -20,7 +20,7 @@ MonoBehaviour:
   <MoveSpeed>k__BackingField: 5
   <MoveType>k__BackingField: 0
   <MaxHp>k__BackingField: 100
-  <Atk>k__BackingField: 30
+  <Atk>k__BackingField: 20
   <Def>k__BackingField: 8
   <Wis>k__BackingField: 10
   <Spr>k__BackingField: 8

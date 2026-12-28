@@ -27,29 +27,23 @@ MonoBehaviour:
   - {x: -1, y: -1}
   areaOffsets:
   - {x: 0, y: 0}
+  hitBonus: 22
+  critBonus: 0
   canBeCountered: 0
   effects:
   - rid: 4956645133641318468
-  - rid: 4956645133641318469
+  - rid: 4956645193271476291
   references:
     version: 2
     RefIds:
     - rid: 4956645133641318468
       type: {class: DamageEffect, ns: , asm: Assembly-CSharp}
       data:
-        powerMultiplier: 100000
-        isMagical: 1
-        hitBonus: 33
-        critBonus: 33
-    - rid: 4956645133641318469
-      type: {class: StatusApplyEffect, ns: , asm: Assembly-CSharp}
+        powerMultiplier: 0.8
+        isMagical: 0
+        hitCount: 1
+    - rid: 4956645193271476291
+      type: {class: KnockbackEffect, ns: , asm: Assembly-CSharp}
       data:
-        type: 2
-        remainingTurns: 1
-        atkMod: -3
-        defMod: -3
-        aglMod: -3
-        lockForesight: 0
-        lockMove: 0
-        lockSkill: 0
-        applyChance: 100
+        pushDistance: 1
+        collisionDamage: 7

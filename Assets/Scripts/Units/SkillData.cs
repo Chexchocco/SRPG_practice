@@ -62,4 +62,6 @@ public class SkillData : ScriptableObject
     private void AddHealEffect() => effects.Add(new HealEffect());
     [ContextMenu("Effects/Add Cleanse Effect")]
     private void AddCleanseEffect() => effects.Add(new CleanseEffect());
+    [ContextMenu("Effects/Add Knockback Effect")]
+    private void AddKnockbackEffect() => effects.Add(new KnockbackEffect());
 }

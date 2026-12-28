@@ -141,8 +141,10 @@ public class UnitManager : MonoBehaviour
     
     }
     private void ToggleTestSkill()
-    {
-        gridHighlighter.ClearHighlight();
+    { // target Selecting 같은거에서만 누를 수 있고, 취소/완료 시 selected skill 지우는거로 합시다
+    
+        gridHighlighter.ClearHighlight(); // 추후엔 공격범위랑 이동범위를 나눠서 하는게필요할듯
+        if(currentState == InputState.MoveSelecting) gridHighlighter.ShowMoveRange(selectedUnit);
         if (selectedUnit.Skills == null || selectedUnit.Skills.Count == 0)
         {
             Debug.Log($"{selectedUnit.UnitName}: 장착된 스킬이 없습니다.");
@@ -151,13 +153,13 @@ public class UnitManager : MonoBehaviour
         if (selectedSkill == null)
         {
             selectedSkill = selectedUnit.Skills[0]; // 테스트용 첫 번째 스킬 선택
-            gridHighlighter.ShowAttackRange(selectedUnit, selectedSkill.rangeOffsets);
+            if(currentState == InputState.TargetSelecting) gridHighlighter.ShowAttackRange(selectedUnit, selectedSkill.rangeOffsets);
             Debug.Log($"[스킬 모드 ON] {selectedSkill.skillName}");
         }
         else
-        {
+        { 
             selectedSkill = null;
-            gridHighlighter.ShowAttackRange(selectedUnit, selectedUnit.AttackOffsets);
+            if(currentState == InputState.TargetSelecting) gridHighlighter.ShowAttackRange(selectedUnit, selectedUnit.AttackOffsets);
             Debug.Log("[일반 공격 모드]");
         }
     }
@@ -266,6 +268,7 @@ public class UnitManager : MonoBehaviour
         {
             case InputState.Idle:
                 selectedUnit = null;
+                selectedSkill = null; // 남의 스킬이 들어와서 꼬이는거 방지
                 return;
             case InputState.MoveSelecting:
                 currentCameFrom = gridHighlighter.ShowMoveRange(selectedUnit);
@@ -276,7 +279,7 @@ public class UnitManager : MonoBehaviour
                 break;
 
             case InputState.TargetSelecting:
-                gridHighlighter.ShowAttackRange(selectedUnit);
+                gridHighlighter.ShowAttackRange(selectedUnit, selectedSkill ? selectedSkill.rangeOffsets : null);
                 break;
         }
     }
@@ -424,19 +427,13 @@ public class UnitManager : MonoBehaviour
                 return;
             }
             Unit targetUnit = selectedTile.occupyingUnit;
+            Tile targetTile = selectedTile;
             
-            if(targetUnit == null)
+            // 지운 조건 : selected Unit null 체크랑 우군 체크
+            
+            if(selectedSkill == null && IsInRange(selectedUnit, targetTile))
             {
-                return;
-
-            }
-            else if(targetUnit.faction == selectedUnit.faction )
-            {   //우군 추가시 변경
-                return;
-            }
-            else if(selectedSkill == null && IsInAttackRange(selectedUnit, targetUnit))
-            {
-                // 공격 적용 부분
+                // 일반 공격 적용 부분
                 ChangeState(InputState.Moving);//임시로 잠그기
                 
                 OnBattleForecastChanged?.Invoke(null);
@@ -447,15 +444,16 @@ public class UnitManager : MonoBehaviour
                         destinationTile = selectedUnit.CurrentTile, // 옮기고 난 뒤니까 이거긴한데 추후 구조 변경시 수정필요
                         type = CommandType.Attack,        
                         targetUnit = targetUnit,   
+                        targetTile = targetTile,
                         bonusHit = rewindManager.GetBoostTier() * 5,
                         bonusCrit = rewindManager.GetBoostTier() * 5,           // 일단 대충 넣음
                     };
                 SubmitCommand(cmd);
                 
             }
-            else if(selectedSkill != null && IsInAttackRange(selectedUnit, targetUnit, selectedSkill.rangeOffsets))
+            else if(selectedSkill != null && IsInRange(selectedUnit, targetTile, selectedSkill.rangeOffsets) && IsValidSkillTarget(selectedSkill, selectedUnit, targetTile))
             {
-                // 공격 적용 부분
+                // 스킬 공격 적용 부분
                 ChangeState(InputState.Moving);//임시로 잠그기
                 
                 OnBattleForecastChanged?.Invoke(null);
@@ -466,6 +464,7 @@ public class UnitManager : MonoBehaviour
                         destinationTile = selectedUnit.CurrentTile, // 옮기고 난 뒤니까 이거긴한데 추후 구조 변경시 수정필요
                         type = CommandType.Skill,        
                         targetUnit = targetUnit,   
+                        targetTile = targetTile,
                         bonusHit = rewindManager.GetBoostTier() * 5,
                         bonusCrit = rewindManager.GetBoostTier() * 5,           // 일단 대충 넣음
                         skill = selectedSkill
@@ -497,6 +496,8 @@ public class UnitManager : MonoBehaviour
         }
     }
     
+    
+    
 
     //턴 관련
     
@@ -517,7 +518,8 @@ public class UnitManager : MonoBehaviour
     
 
     private void OnHoverEnemy(Unit selectedUnit, Unit hoveredEnemy, Tile previewTile)
-    { //호버용으로 띄우는거인데, bonus hit 공식같은거 바꿀 때 여기도 적용?
+    { //호버용으로 띄우는거인데, bonus hit 공식같은거 바꿀 때 여기도 적용? 
+    //지금 보면 selectedSkill이 
         BattleForecast forecast = CombatCalculator.Simulate(
             selectedUnit, hoveredEnemy, previewTile, hoveredEnemy.CurrentTile,
             rewindManager.GetBoostTier() * 5,rewindManager.GetBoostTier() * 5,
@@ -703,12 +705,17 @@ public class UnitManager : MonoBehaviour
                         actor = enemy,
                         originTile = enemyPrevTile,
                         destinationTile = enemy.CurrentTile, // 옮기고 난 뒤니까 이거긴한데 추후 구조 변경시 수정필요
-                        type = CommandType.Attack,        
-                        targetUnit = action.targetUnit,   
+                        type = action.skill ? CommandType.Skill : CommandType.Attack ,        
+                        targetUnit = action.targetUnit,  
+                        targetTile = action.targetUnit != null ? action.targetUnit.CurrentTile : null, 
                         bonusHit = 0,           
                         bonusCrit = 0,           // 일단 대충 넣음
+                        skill = action.skill 
                     };
-                    yield return StartCoroutine(ExecuteAttackRoutine(cmd));
+                    if (cmd.type == CommandType.Skill)
+                        yield return StartCoroutine(ExecuteSkillRoutine(cmd));
+                    else
+                        yield return StartCoroutine(ExecuteAttackRoutine(cmd));
                 }//공격 아니면 wait 일단 넣어주겠음
                 else
                 {
@@ -746,11 +753,11 @@ public class UnitManager : MonoBehaviour
         }
         if(cmd.skill.targetType != SkillTargetType.Enemy)
         { //힐이나 버프같은거?
-            foreach (Tile tile in cmd.skill.GetAffectedTiles(cmd.targetUnit.CurrentTile, gridManager))
+            foreach (Tile tile in cmd.skill.GetAffectedTiles(cmd.targetTile, gridManager))
             {
                 if (tile.occupyingUnit == null) continue;
                 foreach (SkillEffect effect in cmd.skill.effects)
-                    effect.Apply(cmd.actor, tile.occupyingUnit, tile);
+                    effect.Apply(cmd.actor, tile.occupyingUnit, tile, gridManager);
             }
             yield return new WaitForSeconds(0.3f);
             CompleteUnitAction(cmd.actor);
@@ -796,7 +803,7 @@ public class UnitManager : MonoBehaviour
              foreach (SkillEffect effect in cmd.skill.effects)
             {
                 if (effect is DamageEffect) continue;
-                effect.Apply(cmd.actor, cmd.targetUnit, centerTile);
+                effect.Apply(cmd.actor, cmd.targetUnit, centerTile, gridManager);
             }
         }
 
@@ -864,6 +871,12 @@ public class UnitManager : MonoBehaviour
         if(actor != null)
         { // 반격에 의해 공격자가 사망했을 수 있으므로 null 체크 후 처리 => 나중에 그냥 active false로 수정해주기
             actor.SetHasActed(true);
+            if (actor.CurrentHp > 0)
+            {
+                actor.NotifyActionEnd();// 행동 종료 체크
+                    
+            }
+            
         }
         selectedUnit = null;
         prevTile = null;
@@ -902,33 +915,29 @@ public class UnitManager : MonoBehaviour
 
 
     // 조건 체크 함수 들?
-    private bool IsInAttackRange(Unit attacker, Unit target, List<Vector2Int> givenOffsets = null)
-    {
-        Vector2Int attackerPos = attacker.CurrentTile.GridPos;
-        Vector2Int targetPos = target.CurrentTile.GridPos;
-        
-        if(givenOffsets != null)
-        {
-            if(givenOffsets.Contains(targetPos - attackerPos))
-            {
-                return true;
-            }
-            else
-            {
-                return false;
-            } 
-        }
-
-        if(attacker.AttackOffsets.Contains(targetPos - attackerPos))
-        {
-            return true;
-        }
-        else
-        {
-            return false;
-        }
+    private bool IsInRange(Unit caster, Tile targetTile, List<Vector2Int> givenOffsets = null)
+    { // target unit 대신 tile로 설정해서 범용적으로 쓰게끔 하기
+        if (caster == null || targetTile == null) return false;
+        Vector2Int diff = targetTile.GridPos - caster.CurrentTile.GridPos;
+        List<Vector2Int> offsets = givenOffsets ?? caster.AttackOffsets;
+        return offsets.Contains(diff);
     }
+    
 
+    private bool IsValidSkillTarget(SkillData skill, Unit caster, Tile targetTile)
+    { // 스킬 타깃 대상이 되는지 체크하는 함수
+        if (skill == null || caster == null || targetTile == null) return false;
+        Unit target = targetTile.occupyingUnit;
+
+        return skill.targetType switch
+        {
+            SkillTargetType.Enemy => target != null && target.faction != caster.faction,
+            SkillTargetType.Ally  => target != null && target.faction == caster.faction,
+            SkillTargetType.Self  => target == caster,
+            SkillTargetType.Tile  => true,
+            _ => false
+        };
+    }
 
 
     private void CheckBattleResult()
@@ -992,6 +1001,7 @@ public class UnitManager : MonoBehaviour
     {
         selectedUnit.ReturnToTile(prevTile);
         selectedUnit = null;
+        gridHighlighter.RefreshGlobalDangerZone(allUnits); //귀환하면서 바뀐거 고려
         ChangeState(InputState.Idle);
         OnBattleForecastChanged?.Invoke(null);
     }
@@ -1082,7 +1092,7 @@ public class UnitManager : MonoBehaviour
         {
             BattleForecast f = CombatCalculator.Simulate(
                 selectedUnit, hovered.occupyingUnit, selectedUnit.CurrentTile, hovered.occupyingUnit.CurrentTile,
-                tier * 5, tier * 5
+                tier * 5, tier * 5, selectedSkill
             );
 
             GUI.Box(new Rect(15, 160, 320, 90), "", boxStyle);

@@ -7,6 +7,7 @@ public class AIAction
     public Tile targetTile;                  // 이동할 목적지 타일 (제자리면 CurrentTile)
     public Unit targetUnit;                  // 공격할 대상 (공격 못 하면 null)
     public float score;                      // 이 행동의 평가 점수
+    public SkillData skill; //
     public Dictionary<Tile, Tile> cameFrom;  // 이동 경로 복원용
 }
 
@@ -56,8 +57,12 @@ public static class EnemyAI
         foreach (Tile tile in candidateTiles)
         {
             float positionScore = EvaluatePositionScore(unit, tile, unitAI, players, personality);
+            Vector2Int moveDir = Vector2Int.zero;
+            if (tile != unit.CurrentTile && cameFrom.TryGetValue(tile, out Tile prevTile) && prevTile != null)
+            {
+                moveDir = tile.GridPos - prevTile.GridPos;
+            }
 
-            // [후보 A] 이 타일로 이동 후 공격하지 않고 대기
             if (bestMoveOnlyAction == null || positionScore > bestMoveOnlyAction.score)
             {
                 bestMoveOnlyAction = new AIAction
@@ -73,10 +78,9 @@ public static class EnemyAI
             if (!personality.CanAttack) continue;
 
             foreach (Unit player in players)
-            {
-                if (!unit.AttackOffsets.Contains(player.CurrentTile.GridPos - tile.GridPos)) continue;
-
-                float combatScore = EvaluateCombatScore(unit, player, unitAI, tile, personality);
+            {//일반공격
+                float combatScore = EvaluateCombatScore(unit, player, unitAI, tile, personality, gridManager, moveDir, out SkillData bestSkill);
+                if (float.IsNegativeInfinity(combatScore)) continue;
                 float totalScore = positionScore + combatScore;
 
                 if (bestAttackAction == null || totalScore > bestAttackAction.score)
@@ -86,11 +90,14 @@ public static class EnemyAI
                         targetTile = tile,
                         targetUnit = player,
                         score = totalScore,
-                        cameFrom = cameFrom
+                        cameFrom = cameFrom,
+                        skill = bestSkill
                     };
                 }
                 Debug.Log("best attack only action 갱신");
             }
+            
+            
         }
         // 4. 이동 정책 및 최종 우선순위 결정
         // 대기 요격형(AttackRangeOnly)인데 공격할 수 있는 적이 없으면 제자리 대기
@@ -118,35 +125,35 @@ public static class EnemyAI
         return bestMoveOnlyAction;
   }
 
-    private static float EvaluateCombatScore(Unit unit, Unit target, UnitAI unitAI, Tile standTile, AIPersonality p)
+    private static float EvaluateCombatScore(Unit unit, Unit target, UnitAI unitAI, Tile standTile, AIPersonality p, GridManager gridManager, Vector2Int moveDir, out SkillData bestSkill)
     {
-        BattleForecast forecast = CombatCalculator.Simulate(unit, target, standTile, target.CurrentTile);
-        float score = 0f;
-
-        // 기본 공격 보너스 (피해량 0이어도 공격 의지가 있다면 최소 점수 부여)
-        score += 10f;
-        score += forecast.damage * p.DamageWeight;
-
-        if (forecast.defenderAfterHp == 0)
-        {
-            score += p.KillBonus;
+        bestSkill = null;
+        float score = float.NegativeInfinity;
+        Vector2Int relPos = target.CurrentTile.GridPos - standTile.GridPos;
+        //Vector2Int movDir = GridPhysics.GetLastMoveDirection(unit)
+        if (unit.AttackOffsets.Contains(relPos)) 
+        {   
+            BattleForecast forecast = CombatCalculator.Simulate(unit, target, standTile, target.CurrentTile, null, gridManager, moveDir);
+            score = CalculateForecastScore(forecast, target, p);
         }
-        else
+        foreach(SkillData skill in unit.Skills)
         {
-            // 절대 HP 대신 남은 체력 비율로 계산해 탱커/딜러 간 공정 비교
-            float missingHpRatio = 1f - ((float)forecast.defenderAfterHp / Mathf.Max(1, target.MaxHp));
-            score += missingHpRatio * p.LowHpTargetWeight;
+            if (skill.rangeOffsets.Contains(relPos))
+            {
+                if (skill == null || skill.targetType != SkillTargetType.Enemy) continue;
+                BattleForecast forecast = CombatCalculator.Simulate(unit, target, standTile, target.CurrentTile, skill, gridManager, moveDir);
+                float newScore = CalculateForecastScore(forecast, target, p);
+                if(score < newScore)
+                {
+                    score = newScore;
+                    bestSkill = skill;
+                }
+            }
         }
+        
 
-        // 반격 리스크 계산 (선공으로 처치할 수 있으면 반격 피해 없음)
-        if (forecast.defenderAfterHp > 0 && forecast.canCounter)
-        {
-            score -= forecast.counterDamage * p.CounterRiskPenalty;
 
-            if (forecast.attackerAfterHp == 0)
-                score -= p.LethalCounterPenalty;
-        }
-
+        
         return score;
     }
     private static float EvaluatePositionScore(Unit unit, Tile tile, UnitAI unitAI, List<Unit> players, AIPersonality p)
@@ -180,5 +187,38 @@ public static class EnemyAI
     private static int GetManhattanDistance(Vector2Int a, Vector2Int b)
     {
         return Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y);
+    }
+
+    private static float CalculateForecastScore(BattleForecast forecast, Unit target, AIPersonality p)
+    {
+        float score = 0f;
+
+        // 기본 공격 보너스 (피해량 0이어도 공격 의지가 있다면 최소 점수 부여)
+        score += 10f;
+        score += forecast.damage * p.DamageWeight ;
+
+        if (forecast.defenderAfterHp == 0)
+        {
+            score += p.KillBonus;
+        }
+        else
+        {
+            // 절대 HP 대신 남은 체력 비율로 계산해 탱커/딜러 간 공정 비교
+            float missingHpRatio = 1f - ((float)forecast.defenderAfterHp / Mathf.Max(1, target.MaxHp));
+            score += missingHpRatio * p.LowHpTargetWeight;
+        }
+
+        // 반격 리스크 계산 (선공으로 처치할 수 있으면 반격 피해 없음)
+        if (forecast.defenderAfterHp > 0 && forecast.canCounter)
+        {
+            score -= forecast.counterDamage * p.CounterRiskPenalty;
+
+            if (forecast.attackerAfterHp == 0)
+                score -= p.LethalCounterPenalty;
+        }
+        
+        score += forecast.tacticalBonus;
+
+        return score;
     }
 }

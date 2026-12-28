@@ -16,19 +16,30 @@ public struct BattleForecast
     public int counterCritChance;
     public int attackerAfterHp;
     
+    public Tile atkTile; // 공격자 위치 타일인데, ai는 실제 움직이고 하는게 아니니까 일단 새로 만듦
+    public Tile knockbackDestTile; // 밀려난 최종 도착 타일 (안 밀리면 null 또는 원래 타일)
+    public Unit collidedUnit;      // 밀려나면서 부딪힌 다른 유닛
+    public float tacticalBonus; // 전술적 점수? 같은거
 }
 
 public static class CombatCalculator
 {
     public static BattleForecast Simulate
-    (Unit attacker, Unit defender, Tile atkTile, Tile defTile, int bonusHit = 0, int bonusCrit = 0, SkillData skill = null)
+    (Unit attacker, Unit defender, Tile atkTile, Tile defTile, int bonusHit = 0, int bonusCrit = 0, SkillData skill = null, GridManager gridManager = null, Vector2Int moveDir = default)
     {
-        return Simulate(attacker, attacker.CurrentHp, atkTile, defender, defender.CurrentHp, defTile, bonusHit, bonusCrit , skill);
+        return Simulate(attacker, attacker.CurrentHp, atkTile, defender, defender.CurrentHp, defTile, bonusHit, bonusCrit , skill, gridManager , moveDir);
+    }
+    public static BattleForecast Simulate(
+    Unit attacker, Unit defender, Tile atkTile, Tile defTile,
+    SkillData skill = null, GridManager gridManager = null, Vector2Int moveDir = default)
+    {
+        return Simulate(attacker, attacker.CurrentHp, atkTile, defender, defender.CurrentHp, defTile,
+            0, 0, skill, gridManager, moveDir);
     }
     public static BattleForecast Simulate(
         Unit attacker, int atkCurrentHp, Tile atkTile,
         Unit defender, int defCurrentHp, Tile defTile,
-        int bonusHit = 0, int bonusCrit = 0, SkillData skill = null)
+        int bonusHit = 0, int bonusCrit = 0, SkillData skill = null, GridManager gridManager = null, Vector2Int moveDir = default)
     { //위 아래다 매개변수 맞춰주기 + 여기선 rn같은거 굴리지말기
         BattleForecast forecast = new BattleForecast();
 
@@ -36,6 +47,7 @@ public static class CombatCalculator
         Vector2Int relPos = atkTile.GridPos - defTile.GridPos;
         forecast.attacker = attacker;
         forecast.defender = defender;
+        forecast.atkTile = atkTile;
         forecast.damage = 0;
         forecast.canCounter = defender.AttackOffsets.Contains(relPos);
         forecast.counterDamage = forecast.canCounter ? CalculateDamage(defender, attacker, defTile, atkTile) : 0;
@@ -55,8 +67,6 @@ public static class CombatCalculator
 
             forecast.hitChance = baseHit;
             forecast.critChance = baseCrit;
-
-            forecast.canCounter = true;
             
         }
         else
@@ -70,7 +80,7 @@ public static class CombatCalculator
 
             foreach (SkillEffect effect in skill.effects)
             {
-                effect.ModifyForecast(ref forecast, attacker, defender);
+                effect.ModifyForecast(ref forecast, attacker, defender, gridManager, moveDir);   
                 //조금 구조가 이상한데 나중에 깔끔하게 하자
             }
             forecast.defenderAfterHp = Mathf.Max(0, defCurrentHp - forecast.damage);

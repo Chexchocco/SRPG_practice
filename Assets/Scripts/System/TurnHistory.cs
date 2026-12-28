@@ -8,6 +8,7 @@ public struct UnitSnapshot //유닛 정보 저장
     public int currentHp;
     public bool hasActed;
     public bool isAlive;
+    public UnitStats.Snapshot statSnapshot;
     public List<StatusEffect> statuses;
 }
 
@@ -56,6 +57,7 @@ public class TurnHistory
                 gridPos = pos,
                 currentHp = u.CurrentHp,
                 hasActed = acted,
+                statSnapshot = u.Stats.CreateSnapshot(),
                 isAlive = u.gameObject.activeSelf,
                 statuses = u.Status != null ? u.Status.GetClonedEffects() : null
             });

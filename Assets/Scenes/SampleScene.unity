@@ -561,11 +561,11 @@ MonoBehaviour:
     personality: {fileID: 0}
   - gridPos: {x: 7, y: 6}
     faction: 1
-    unitData: {fileID: 11400000, guid: d2e7784b033c86342b9ce3157f22d3d1, type: 2}
+    unitData: {fileID: 11400000, guid: 83f45e87f3898f245a3a4b37cc58dd62, type: 2}
     personality: {fileID: 11400000, guid: b1a775cfebb485545aff3742e44c329f, type: 2}
   - gridPos: {x: 7, y: 7}
     faction: 1
-    unitData: {fileID: 11400000, guid: d2e7784b033c86342b9ce3157f22d3d1, type: 2}
+    unitData: {fileID: 11400000, guid: 83f45e87f3898f245a3a4b37cc58dd62, type: 2}
     personality: {fileID: 11400000, guid: b1a775cfebb485545aff3742e44c329f, type: 2}
 --- !u!4 &322068545
 Transform:

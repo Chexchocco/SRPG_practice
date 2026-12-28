@@ -6,7 +6,9 @@ public enum StatusType
     Exhausted,  
     Poison,     
     Stun,
-    StatBuff
+    Bind,
+    Silence,
+    StatBuff,
 }
 
 [System.Serializable]
@@ -15,8 +17,6 @@ public class StatusEffect
     public StatusType type;
     public int remainingTurns;
     public int atkMod, defMod, aglMod; //임시로
-    public bool lockForesight, lockMove, lockSkill;
-
     public StatusEffect Clone() => (StatusEffect)this.MemberwiseClone();
 }
 
@@ -25,8 +25,10 @@ public class UnitStatus : MonoBehaviour
     private Unit ownerUnit;
     private List<StatusEffect> activeEffects = new List<StatusEffect>();
 
-    public bool IsForesightLocked => activeEffects.Exists(effect => effect.lockForesight);
-    public bool IsSkillLocked => activeEffects.Exists(effect => effect.lockSkill);
+    public bool IsForesightLocked = false;
+    public bool IsMoveLocked => !HasStatus(StatusType.Stun) && !HasStatus(StatusType.Bind);
+    public bool IsActLocked => !HasStatus(StatusType.Stun);
+    public bool IsSkillLocked => !HasStatus(StatusType.Stun) && !HasStatus(StatusType.Silence);
 
     private void Awake()
     {
@@ -37,15 +39,34 @@ public class UnitStatus : MonoBehaviour
         }
     }
 
-    private void OnEnable()
+
+    public void HandleTurnStart() //턴 시작시 효과
     {
-        if (ownerUnit != null) ownerUnit.OnTurnStart += HandleTurnStart;
+        for (int i = activeEffects.Count - 1; i >= 0; i--)
+        {// 상태이상 효과 적용도 하는게 좋을듯?
+            activeEffects[i].remainingTurns -= 1;
+            if (activeEffects[i].remainingTurns <= 0)
+            {
+                activeEffects.RemoveAt(i);
+            }
+        }
+
     }
 
-    private void OnDisable()
+   public void HandleActionEnd() // 행동 종료시 효과
     {
-        if (ownerUnit != null) ownerUnit.OnTurnStart -= HandleTurnStart;
+        if (ownerUnit == null || ownerUnit.CurrentHp <= 0) return;
+
+        if (HasStatus(StatusType.Poison))
+        {
+            int poisonDamage = Mathf.Max(1, ownerUnit.MaxHp / 10);
+            ownerUnit.TakeDamage(poisonDamage);
+        }
     }
+
+
+
+
 
     public void AddStatus(StatusEffect newEffect)
     {
@@ -105,18 +126,7 @@ public class UnitStatus : MonoBehaviour
         return retAgl;
     }
 
-    private void HandleTurnStart()
-    {
-        for (int i = activeEffects.Count - 1; i >= 0; i--)
-        {
-            activeEffects[i].remainingTurns -= 1;
-            if (activeEffects[i].remainingTurns <= 0)
-            {
-                activeEffects.RemoveAt(i);
-            }
-        }
-
-    }
+   
 
     public List<StatusEffect> GetClonedEffects()
     {
