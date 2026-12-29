@@ -20,6 +20,10 @@ public class Tile : MonoBehaviour
 
     public TerrainType TerrainType => tileData.TerrainType;
     public Color TerrainColor => tileData.TerrainColor;
+
+    public int DefBonus => tileData != null ? tileData.defBonus : 0;
+    public int SprBonus => tileData != null ? tileData.sprBonus : 0;
+
  
     private bool isActionOn;
     private Color actionColor;
@@ -46,6 +50,17 @@ public class Tile : MonoBehaviour
             defaultColor = isOffset ? offsetColor : baseColor;    
         }
         spriteRenderer.color = defaultColor;
+    }
+
+    public void OnTurnStart(Unit unit)
+    {
+        if (unit == null || tileData == null) return;
+
+        if (tileData.turnStartHealRatio > 0f && unit.CurrentHp < unit.Stats.MaxHp)
+        {
+            int healAmount = Mathf.Max(1, Mathf.RoundToInt(unit.Stats.MaxHp * tileData.turnStartHealRatio));
+            unit.SetHp(Mathf.Min(unit.Stats.MaxHp, unit.CurrentHp + healAmount));
+        }
     }
 
     

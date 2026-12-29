@@ -18,21 +18,23 @@ public class DamageEffect : SkillEffect
     public bool isMagical = false;
     [Min(1)] public int hitCount = 1; // 디폴트 1타
 
-    public int CalculateSingleHitDamage(Unit caster, Unit target)
+    public int CalculateDamageEffect(Unit caster, Unit target)
     {
-        int raw = isMagical ? (caster.Wis - target.Spr) : (caster.Atk - target.Def);
-        return Mathf.Max(1, (int)(raw * powerMultiplier));
+        return CombatCalculator.CalculateDamage(caster, target, powerMultiplier, isMagical);
     }
 
     public override void Apply(Unit caster, Unit target, Tile targetTile, GridManager gridManager = null)
     {
         if (target == null) return;
-        target.TakeDamage(  CalculateSingleHitDamage(caster, target) * hitCount  , caster);
+        target.TakeDamage(  CombatCalculator.CalculateDamage(caster, target, powerMultiplier, isMagical) );
     }
 
     public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, GridManager gridManager = null , Vector2Int moveDir = default)
     {
-        forecast.damage += CalculateSingleHitDamage(caster, target) * hitCount;
+        if (target == null || target.Status == null) return;
+        int damage = CalculateDamageEffect(caster, target);
+        forecast.damage += damage;
+        forecast.defenderAfterHp = Mathf.Max(0, forecast.defenderAfterHp - damage); // 누적 안 되게 따로 해주자
     }
 }
 
@@ -49,6 +51,17 @@ public class StatusApplyEffect : SkillEffect
         {
             target.Status.AddStatus(status);
         }
+    }
+
+    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, GridManager gridManager = null , Vector2Int moveDir = default)
+    {
+        if (target == null || target.Status == null) return;
+        if(!target.Status.HasStatus(status.type))
+        {
+            forecast.tacticalBonus += 3.0f; // 상태이상 중복이 아닐 시 
+        }
+        // 추후엔 갱신 시키는거도 고려?
+        
     }
 }
 
@@ -70,6 +83,16 @@ public class HealEffect : SkillEffect
         int healAmount = CalculateHeal(caster);
         target.SetHp(target.CurrentHp + healAmount);
     }
+
+    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, GridManager gridManager = null , Vector2Int moveDir = default)
+    {
+        if (target == null || target.Status == null) return;
+        int healAmount = CalculateHeal(caster);
+        forecast.defenderAfterHp = Mathf.Min(target.Stats.MaxHp, forecast.defenderAfterHp + healAmount); 
+        int netHeal = forecast.defenderAfterHp - target.CurrentHp;
+        // 추후엔 추가적인 평가? 이런거 넣기
+        forecast.tacticalBonus += netHeal;
+    }
 }
 
 [Serializable]
@@ -86,6 +109,16 @@ public class CleanseEffect : SkillEffect
             target.Status.ClearAllDebuffs(); // UnitStatus에 만든 전체 해제 메서드 호출
         else
             target.Status.RemoveStatus(targetStatusType);
+    }
+    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, GridManager gridManager = null , Vector2Int moveDir = default)
+    {
+        if (target == null || target.Status == null) return;
+        if(target.Status.HasStatus(targetStatusType))
+        {
+            forecast.tacticalBonus += 3.0f;
+            //일단 있는거만 제거, 만약 다 제거하는거면, 일단 현재는 stat buff도 effect에 추가되어있으니 그거 감안해서
+            //부정적인거만 걸러내는 함수를 만들고 더 만드는게 나을듯
+        }
     }
 }
 
@@ -131,7 +164,6 @@ public class KnockbackEffect : SkillEffect
     {
         if (target == null || target.Status == null) return;
 
-        Tile targetTile = target.CurrentTile;
         
         Vector2Int originPos = (forecast.atkTile != null) ? forecast.atkTile.GridPos : caster.CurrentTile.GridPos;
         Vector2Int effectiveMoveDir = (moveDir != Vector2Int.zero) ? moveDir : caster.LastMoveDir;
@@ -154,6 +186,7 @@ public class KnockbackEffect : SkillEffect
         if (hitObstacle && collisionDamage > 0)
         {
             forecast.damage += collisionDamage;
+            forecast.defenderAfterHp = Mathf.Max(0, forecast.defenderAfterHp - collisionDamage);
             if(collidedUnit != null)
             {
                 forecast.tacticalBonus += 300f;

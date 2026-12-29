@@ -139,21 +139,9 @@ public class Unit : MonoBehaviour
     // 이동력 계산 
     public int GetMoveCost(Tile tile)
     {
-        if(MoveType == MoveType.Walk)
-        {
-            switch(tile.TerrainType)
-            {
-                case TerrainType.Plain :
-                    return 1;
-                case TerrainType.Forest :
-                    return 2;   
-                case TerrainType.Wall :
-                    return 99;   
-                default :
-                    return 2;
-            }
-        }
-        return 1;
+        if (tile == null || tile.tileData == null) return 99;
+        // 특수 패시브 넣을거면 여기다가 넣기(unit 데이터가 필요할거니까)
+        return tile.tileData.GetMoveCost(MoveType);
     }
     
 
@@ -270,7 +258,9 @@ public class Unit : MonoBehaviour
     {
         OnTurnStart?.Invoke(); // 일단 지금 예측력 회복은 요거로 호출이긴한데, 나중에 구조 바꾸고 event로 할만한거만(ui라든가) 구독해서 쓰기
 
-        Status.HandleTurnStart();
+        Status?.HandleTurnStart(); // 이런거 순서는 나중에도 고정해서 하는게 맞을듯
+        if (CurrentHp <= 0) return;
+        CurrentTile?.HandleTurnStart(this);
     }
     public void NotifyTurnEnd()
     {

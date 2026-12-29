@@ -777,7 +777,7 @@ public class UnitManager : MonoBehaviour
         { //데미지 적용 부분
             if (effect is DamageEffect dmgEffect)
             {
-                int singleDamage = dmgEffect.CalculateSingleHitDamage(cmd.actor, cmd.targetUnit);
+                int singleDamage = dmgEffect.CalculateDamageEffect(cmd.actor, cmd.targetUnit);
 
                 for (int i = 0; i < dmgEffect.hitCount; i++)
                 {

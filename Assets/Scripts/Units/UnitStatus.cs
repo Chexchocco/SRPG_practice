@@ -152,7 +152,7 @@ public class UnitStatus : MonoBehaviour
 
     public void ClearAllDebuffs()
     {
-        //디버프 다 제거
+        //이펙트 다 제거
         activeEffects.Clear();
     }
     public void RemoveStatus(StatusType targetStatusType)

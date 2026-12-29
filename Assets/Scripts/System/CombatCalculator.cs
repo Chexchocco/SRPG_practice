@@ -50,7 +50,7 @@ public static class CombatCalculator
         forecast.atkTile = atkTile;
         forecast.damage = 0;
         forecast.canCounter = defender.AttackOffsets.Contains(relPos);
-        forecast.counterDamage = forecast.canCounter ? CalculateDamage(defender, attacker, defTile, atkTile) : 0;
+        forecast.counterDamage = forecast.canCounter ? CalculateDamage(defender, attacker) : 0;
 
         int baseHit = Mathf.Clamp(Mathf.RoundToInt((float)attacker.Agl / Mathf.Max(1, defender.Agl) * 90f), 0, 100);
         int baseCrit = Mathf.Clamp(Mathf.RoundToInt((float)attacker.Luk / Mathf.Max(1, defender.Luk) * 90f), 0, 100);
@@ -62,7 +62,7 @@ public static class CombatCalculator
 
         if (skill == null)
         {
-            forecast.damage =CalculateDamage(attacker, defender, atkTile, defTile);
+            forecast.damage =CalculateDamage(attacker, defender);
             forecast.defenderAfterHp = Mathf.Max(0, defCurrentHp - forecast.damage);
 
             forecast.hitChance = baseHit;
@@ -83,16 +83,25 @@ public static class CombatCalculator
                 effect.ModifyForecast(ref forecast, attacker, defender, gridManager, moveDir);   
                 //조금 구조가 이상한데 나중에 깔끔하게 하자
             }
-            forecast.defenderAfterHp = Mathf.Max(0, defCurrentHp - forecast.damage);
+            
             
         }
 
         return forecast;
     }
 
-    private static int CalculateDamage(Unit atkUnit, Unit defUnit, Tile atkTile, Tile defTile)
+    public static int CalculateDamage(Unit attacker, Unit defender,
+    float multiplier = 1.0f, bool isMagical = false, Tile defenderTileOverride = null)
     {
         // 추후 지형 방어 보너스, 속성 상성 계수는 이 함수 한 곳에만 추가
-        return Mathf.Max(1, atkUnit.Atk - defUnit.Def);
+        Tile defTile = defenderTileOverride ?? defender.CurrentTile;
+        int terrainDef = defTile != null ? defTile.DefBonus : 0;
+        int terrainSpr = defTile != null ? defTile.SprBonus : 0;
+
+        int raw = isMagical
+            ? (attacker.Wis - (defender.Spr + terrainSpr))
+            : (attacker.Atk - (defender.Def + terrainDef));
+
+        return Mathf.Max(1, (int)(raw * multiplier));
     }
 }
