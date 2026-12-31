@@ -173,7 +173,36 @@ public class UnitManager : MonoBehaviour
 
         Unit spawned = Instantiate(unitPrefab);
         spawned.faction = info.faction;
-        spawned.Init(targetTile, info.unitData); // 스탯, 사거리, 외형 주입
+        
+        //중복 설치 방지
+        if(targetTile.occupyingUnit == null)
+        {
+            spawned.Init(targetTile, info.unitData); // 스탯, 사거리, 외형 주입
+        }
+        else
+        {   
+            Queue<Tile> queue = new Queue<Tile>();
+            queue.Enqueue(targetTile);
+            while(queue.Count > 0)
+            {
+                
+                var curTile = queue.Dequeue();
+
+                List<Tile> neightbors = gridManager.GetNeighbors(curTile);
+                
+                foreach(Tile t in neightbors)
+                {
+                    if(spawned.GetMoveCost(t) != 99) break; // 벽 뚫고 생기진 않게 하긴 했지만 만약 놓을 자리가 정 없으면 문제가 됨, 추후에 그런 상황이 오면 소환 순서를 이월시키든 해줘야 더 좋을듯
+                    if(t.occupyingUnit == null)
+                    {
+                        spawned.Init(t, info.unitData); // 스탯, 사거리, 외형 주입
+                        queue.Clear();
+                        break;
+                    }
+                    queue.Enqueue(t);
+                }
+            }
+        }
         spawned.OnDied += HandleUnitDied;
 
 
@@ -669,78 +698,67 @@ public class UnitManager : MonoBehaviour
         yield return new WaitForSeconds(0.5f);
 
         // 아군이 죽어서 allUnits가 바뀌어도 에러 안 나게 복사본으로 순회
-        List<Unit> enemies = new List<Unit>();
-        foreach (Unit u in allUnits)
+        List<AIAction> turnPlan = BeamSearchAI.BuildTurnPlan(gridManager, allUnits, Faction.Enemy, beamWidth: 4);
+        // 2. 계산된 순서대로 실제 이동 및 스킬/공격 연출 재생
+        foreach (AIAction action in turnPlan)
         {
-            if (u.faction == Faction.Enemy) enemies.Add(u);
-        }
+            Unit enemy = action.actor;
+            // 앞선 행동의 반격 등으로 이미 사망했으면 스킵
+            if (enemy == null || enemy.CurrentHp <= 0) continue;
 
-        foreach (Unit enemy in enemies)
-        {
-            if (enemy == null) continue; 
-            if (enemy.TryGetComponent(out UnitAI unitAI) && unitAI.enabled)
+            Tile enemyPrevTile = enemy.CurrentTile;
+
+            // 제자리가 아닐 때만 이동 실행
+            if (action.moveTile != null && action.moveTile != enemy.CurrentTile)
             {
-                
-                AIAction action = EnemyAI.DecideAction(enemy, unitAI, gridManager, allUnits);
-                if (action == null)
-                {
-                    Debug.Log("action null");
-                    continue;
-                }
-                Tile enemyPrevTile = enemy.CurrentTile; //이전 위치 저장
-                
-                // 1. 제자리가 아닐 때만 이동 실행
-                if (action.targetTile != enemy.CurrentTile)
-                {
-                    List<Tile> path = Pathfinder.GetPath(action.cameFrom, enemy.CurrentTile, action.targetTile);
-                    enemy.MoveAlongPath(path);
-                    yield return new WaitUntil(() => !enemy.IsMoving);
-                }
-
-                // 2. 공격 대상이 있으면 공격 실행
-                if (action.targetUnit != null)
-                {
-                    UnitCommand cmd = new UnitCommand
-                    {
-                        actor = enemy,
-                        originTile = enemyPrevTile,
-                        destinationTile = enemy.CurrentTile, // 옮기고 난 뒤니까 이거긴한데 추후 구조 변경시 수정필요
-                        type = action.skill ? CommandType.Skill : CommandType.Attack ,        
-                        targetUnit = action.targetUnit,  
-                        targetTile = action.targetUnit != null ? action.targetUnit.CurrentTile : null, 
-                        bonusHit = 0,           
-                        bonusCrit = 0,           // 일단 대충 넣음
-                        skill = action.skill 
-                    };
-                    if (cmd.type == CommandType.Skill)
-                        yield return StartCoroutine(ExecuteSkillRoutine(cmd));
-                    else
-                        yield return StartCoroutine(ExecuteAttackRoutine(cmd));
-                }//공격 아니면 wait 일단 넣어주겠음
-                else
-                {
-                     UnitCommand cmd = new UnitCommand
-                    {
-                        actor = enemy,
-                        originTile = enemyPrevTile,
-                        destinationTile = enemy.CurrentTile, // 옮기고 난 뒤니까 이거긴한데 추후 구조 변경시 수정필요
-                        type = CommandType.Wait,        
-                        targetUnit = null,
-                        bonusHit = 0,           
-                        bonusCrit = 0,           // 일단 대충 넣음
-                    };
-                    yield return StartCoroutine(ExecuteWaitRoutine(cmd));
-                }
-
-
-
-                yield return new WaitForSeconds(0.3f);
-                }
+                List<Tile> path = Pathfinder.GetPath(action.cameFrom, enemy.CurrentTile, action.moveTile);
+                enemy.MoveAlongPath(path);
+                yield return new WaitUntil(() => !enemy.IsMoving);
+            }
             
+            bool hasUnitTarget = action.targetUnit != null && action.targetUnit.CurrentHp > 0;
+            
+            bool hasTileSkill = action.skill != null && action.skill.targetType == SkillTargetType.Tile && action.targetTile != null;
+            // 공격 대상이 아직 살아있을 때만 공격/스킬 실행 (이미 죽었으면 대기 처리)
+            if (hasUnitTarget || hasTileSkill)
+            {
+                UnitCommand cmd = new UnitCommand
+                {
+                    actor = enemy,
+                    originTile = enemyPrevTile,
+                    destinationTile = enemy.CurrentTile,
+                    type = action.skill != null ? CommandType.Skill : CommandType.Attack,
+                    targetUnit = action.targetUnit,
+                    targetTile = action.targetUnit.CurrentTile,
+                    bonusHit = 0,
+                    bonusCrit = 0,
+                    skill = action.skill
+                };
+
+                if (cmd.type == CommandType.Skill)
+                    yield return StartCoroutine(ExecuteSkillRoutine(cmd));
+                else
+                    yield return StartCoroutine(ExecuteAttackRoutine(cmd));
+            }
+            else
+            {
+                UnitCommand cmd = new UnitCommand
+                {
+                    actor = enemy,
+                    originTile = enemyPrevTile,
+                    destinationTile = enemy.CurrentTile,
+                    type = CommandType.Wait,
+                    targetUnit = null,
+                    bonusHit = 0,
+                    bonusCrit = 0,
+                };
+                yield return StartCoroutine(ExecuteWaitRoutine(cmd));
+            }
+
+            yield return new WaitForSeconds(0.3f);
         }
 
         turnManager.EndTurn();
-
 
     }
     private IEnumerator ExecuteSkillRoutine(UnitCommand cmd)
@@ -770,7 +788,7 @@ public class UnitManager : MonoBehaviour
         bool anyHit = false;
 
         BattleForecast forecast = CombatCalculator.Simulate(
-        cmd.actor, cmd.targetUnit, cmd.actor.CurrentTile, cmd.targetUnit.CurrentTile, rewindManager.GetBoostTier()* 5,rewindManager.GetBoostTier()* 5, cmd.skill
+        cmd.actor, cmd.targetUnit, cmd.actor.CurrentTile, cmd.targetUnit.CurrentTile, cmd.bonusHit, cmd.bonusCrit, cmd.skill
         );
         
         foreach (SkillEffect effect in cmd.skill.effects)

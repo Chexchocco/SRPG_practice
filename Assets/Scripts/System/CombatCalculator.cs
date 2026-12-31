@@ -25,13 +25,13 @@ public struct BattleForecast
 public static class CombatCalculator
 {
     public static BattleForecast Simulate
-    (Unit attacker, Unit defender, Tile atkTile, Tile defTile, int bonusHit = 0, int bonusCrit = 0, SkillData skill = null, GridManager gridManager = null, Vector2Int moveDir = default)
+    (Unit attacker, Unit defender, Tile atkTile, Tile defTile, int bonusHit = 0, int bonusCrit = 0, SkillData skill = null, IBoardView gridManager = null, Vector2Int moveDir = default)
     {
         return Simulate(attacker, attacker.CurrentHp, atkTile, defender, defender.CurrentHp, defTile, bonusHit, bonusCrit , skill, gridManager , moveDir);
     }
     public static BattleForecast Simulate(
     Unit attacker, Unit defender, Tile atkTile, Tile defTile,
-    SkillData skill = null, GridManager gridManager = null, Vector2Int moveDir = default)
+    SkillData skill = null, IBoardView gridManager = null, Vector2Int moveDir = default)
     {
         return Simulate(attacker, attacker.CurrentHp, atkTile, defender, defender.CurrentHp, defTile,
             0, 0, skill, gridManager, moveDir);
@@ -39,7 +39,7 @@ public static class CombatCalculator
     public static BattleForecast Simulate(
         Unit attacker, int atkCurrentHp, Tile atkTile,
         Unit defender, int defCurrentHp, Tile defTile,
-        int bonusHit = 0, int bonusCrit = 0, SkillData skill = null, GridManager gridManager = null, Vector2Int moveDir = default)
+        int bonusHit = 0, int bonusCrit = 0, SkillData skill = null, IBoardView gridManager = null, Vector2Int moveDir = default)
     { //위 아래다 매개변수 맞춰주기 + 여기선 rn같은거 굴리지말기
         BattleForecast forecast = new BattleForecast();
 
@@ -73,8 +73,8 @@ public static class CombatCalculator
         {
             int skillHitBonus = skill != null ? skill.hitBonus : 0;
             int skillCritBonus = skill != null ? skill.critBonus : 0;
-            forecast.canCounter = skill.canBeCountered;
-
+            forecast.canCounter = skill.canBeCountered && defender.AttackOffsets.Contains(relPos);
+            
             forecast.hitChance = Mathf.Clamp(baseHit + bonusHit + skillHitBonus, 0, 100);
             forecast.critChance = Mathf.Clamp(baseCrit + bonusCrit + skillCritBonus, 0, 100);
 

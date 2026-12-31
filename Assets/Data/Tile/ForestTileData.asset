@@ -15,9 +15,9 @@ MonoBehaviour:
   <TileName>k__BackingField: 
   <TerrainType>k__BackingField: 1
   <TerrainColor>k__BackingField: {r: 0.70310676, g: 1, b: 0.5518868, a: 1}
-  walkCost: 1
+  walkCost: 2
   rideCost: 2
   flyCost: 1
-  defBonus: 1
-  sprBonus: 1
+  defBonus: -85
+  sprBonus: -12
   turnStartHealRatio: 0

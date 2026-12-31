@@ -4,11 +4,15 @@ using UnityEngine;
 // AI가 최종 결정한 행동 1개를 담는 바구니
 public class AIAction
 {
-    public Tile targetTile;                  // 이동할 목적지 타일 (제자리면 CurrentTile)
+    public Unit actor;
+    public Tile moveTile;                  // 이동할 목적지 타일 (제자리면 CurrentTile)
     public Unit targetUnit;                  // 공격할 대상 (공격 못 하면 null)
+    public Tile targetTile;    //선택할 타일
     public float score;                      // 이 행동의 평가 점수
     public SkillData skill; //
     public Dictionary<Tile, Tile> cameFrom;  // 이동 경로 복원용
+
+    public Vector2Int moveDir;
 }
 
 
@@ -67,7 +71,7 @@ public static class EnemyAI
             {
                 bestMoveOnlyAction = new AIAction
                 {
-                    targetTile = tile,
+                    moveTile = tile,
                     targetUnit = null,
                     score = positionScore,
                     cameFrom = cameFrom
@@ -87,7 +91,7 @@ public static class EnemyAI
                 {
                     bestAttackAction = new AIAction
                     {
-                        targetTile = tile,
+                        moveTile = tile,
                         targetUnit = player,
                         score = totalScore,
                         cameFrom = cameFrom,
@@ -106,7 +110,7 @@ public static class EnemyAI
             Debug.Log("대기 요격형인데 할거 없어서 대기");
             return new AIAction
             {
-                targetTile = unit.CurrentTile,
+                moveTile = unit.CurrentTile,
                 targetUnit = null,
                 score = 0f,
                 cameFrom = cameFrom

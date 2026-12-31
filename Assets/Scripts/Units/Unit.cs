@@ -260,7 +260,7 @@ public class Unit : MonoBehaviour
 
         Status?.HandleTurnStart(); // 이런거 순서는 나중에도 고정해서 하는게 맞을듯
         if (CurrentHp <= 0) return;
-        CurrentTile?.HandleTurnStart(this);
+        CurrentTile?.HandleTurnStart((Unit)this);
     }
     public void NotifyTurnEnd()
     {

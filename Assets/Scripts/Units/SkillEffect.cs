@@ -5,10 +5,10 @@ using UnityEngine;
 public abstract class SkillEffect
 {
     /// 스킬이 적중했을 때 대상(또는 타일)에게 실제 효과를 적용
-        public abstract void Apply(Unit caster, Unit target, Tile targetTile, GridManager gridManager = null);
+        public abstract void Apply(Unit caster, Unit target, Tile targetTile, IBoardView gridManager = null);
 
     /// (선택) 전투 예측 UI에 스킬 수치를 반영할 때 오버라이드
-    public virtual void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, GridManager gridManager = null , Vector2Int moveDir = default) { }
+    public virtual void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, IBoardView gridManager = null , Vector2Int moveDir = default) { }
 }
 
 [Serializable]
@@ -23,16 +23,19 @@ public class DamageEffect : SkillEffect
         return CombatCalculator.CalculateDamage(caster, target, powerMultiplier, isMagical);
     }
 
-    public override void Apply(Unit caster, Unit target, Tile targetTile, GridManager gridManager = null)
+    public override void Apply(Unit caster, Unit target, Tile targetTile, IBoardView gridManager = null)
     {
         if (target == null) return;
         target.TakeDamage(  CombatCalculator.CalculateDamage(caster, target, powerMultiplier, isMagical) );
     }
 
-    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, GridManager gridManager = null , Vector2Int moveDir = default)
+    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, IBoardView gridManager = null , Vector2Int moveDir = default)
     {
         if (target == null || target.Status == null) return;
-        int damage = CalculateDamageEffect(caster, target);
+        Tile defTile = (gridManager != null)
+            ? gridManager.GetTileAt(gridManager.GetPos(target))
+            : target.CurrentTile;
+        int damage = CombatCalculator.CalculateDamage(caster, target, powerMultiplier, isMagical, defTile);
         forecast.damage += damage;
         forecast.defenderAfterHp = Mathf.Max(0, forecast.defenderAfterHp - damage); // 누적 안 되게 따로 해주자
     }
@@ -43,7 +46,7 @@ public class StatusApplyEffect : SkillEffect
 {
     public StatusEffect status; // UnitStatus.cs에 정의된 상태이상/버프 구조체 (타입, 지속턴, 수치 포함)
     [Range(1, 100)] public int applyChance = 100;
-    public override void Apply(Unit caster, Unit target, Tile targetTile, GridManager gridManager = null)
+    public override void Apply(Unit caster, Unit target, Tile targetTile, IBoardView gridManager = null)
     {
         if (target == null || target.Status == null) return;
 
@@ -53,7 +56,7 @@ public class StatusApplyEffect : SkillEffect
         }
     }
 
-    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, GridManager gridManager = null , Vector2Int moveDir = default)
+    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, IBoardView gridManager = null , Vector2Int moveDir = default)
     {
         if (target == null || target.Status == null) return;
         if(!target.Status.HasStatus(status.type))
@@ -77,14 +80,14 @@ public class HealEffect : SkillEffect
         return Mathf.Max(1, baseHeal + Mathf.RoundToInt(caster.Wis * wisRatio));
     }
 
-    public override void Apply(Unit caster, Unit target, Tile targetTile, GridManager gridManager = null)
+    public override void Apply(Unit caster, Unit target, Tile targetTile, IBoardView gridManager = null)
     {
         if (target == null) return;
         int healAmount = CalculateHeal(caster);
         target.SetHp(target.CurrentHp + healAmount);
     }
 
-    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, GridManager gridManager = null , Vector2Int moveDir = default)
+    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, IBoardView gridManager = null , Vector2Int moveDir = default)
     {
         if (target == null || target.Status == null) return;
         int healAmount = CalculateHeal(caster);
@@ -101,7 +104,7 @@ public class CleanseEffect : SkillEffect
     public bool removeAll = false;
     public StatusType targetStatusType; // removeAll이 false일 때 특정 상태이상만 해제
 
-    public override void Apply(Unit caster, Unit target, Tile targetTile, GridManager gridManager = null)
+    public override void Apply(Unit caster, Unit target, Tile targetTile, IBoardView gridManager = null)
     {
         if (target == null || target.Status == null) return;
 
@@ -110,7 +113,7 @@ public class CleanseEffect : SkillEffect
         else
             target.Status.RemoveStatus(targetStatusType);
     }
-    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, GridManager gridManager = null , Vector2Int moveDir = default)
+    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, IBoardView gridManager = null , Vector2Int moveDir = default)
     {
         if (target == null || target.Status == null) return;
         if(target.Status.HasStatus(targetStatusType))
@@ -127,7 +130,7 @@ public class KnockbackEffect : SkillEffect
 {
     [Min(1)] public int pushDistance = 1;
     public int collisionDamage = 50; 
-    public override void Apply(Unit caster, Unit target, Tile targetTile, GridManager gridManager = null)
+    public override void Apply(Unit caster, Unit target, Tile targetTile, IBoardView gridManager = null)
     {
         if (target == null || target.Status == null) return;
         
@@ -160,7 +163,7 @@ public class KnockbackEffect : SkillEffect
         }
     }
 
-    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, GridManager gridManager = null, Vector2Int moveDir = default)
+    public override void ModifyForecast(ref BattleForecast forecast, Unit caster, Unit target, IBoardView gridManager = null, Vector2Int moveDir = default)
     {
         if (target == null || target.Status == null) return;
 
@@ -171,7 +174,7 @@ public class KnockbackEffect : SkillEffect
         Vector2Int dir = GridPhysics.GetKnockbackDirection(originPos, target.CurrentTile.GridPos, effectiveMoveDir);
         if (dir == Vector2Int.zero) return;
         
-        Tile startTile = target.CurrentTile;
+        Tile startTile = gridManager != null ? gridManager.GetTileAt(gridManager.GetPos(target)) : target.CurrentTile;
         Tile destTile = GridPhysics.TracePushDestination(gridManager, startTile, dir, pushDistance, target, out Unit collidedUnit);
         
         int movedSteps = Mathf.Abs(destTile.GridPos.x - startTile.GridPos.x) + Mathf.Abs(destTile.GridPos.y - startTile.GridPos.y);

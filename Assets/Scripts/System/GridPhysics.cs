@@ -25,7 +25,7 @@ public static class GridPhysics
     }
 
     public static Tile TracePushDestination(
-        GridManager gridManager, Tile startTile, Vector2Int dir, int distance,
+        IBoardView gridManager, Tile startTile, Vector2Int dir, int distance,
         Unit pushedUnit, out Unit collidedUnit)
     {
         collidedUnit = null;
@@ -34,13 +34,15 @@ public static class GridPhysics
 
         for (int i = 0; i < distance; i++)
         {
-            Tile next = gridManager.GetTileAt(current.GridPos + dir);
+            Vector2Int nextPos = current.GridPos + dir;
+            Tile next = gridManager.GetTileAt(nextPos);
             if (next == null || pushedUnit.GetMoveCost(next) >= 99)
                 break; // 맵 끝 또는 벽 충돌
 
-            if (next.occupyingUnit != null)
+            Unit occupant = gridManager.GetUnitAt(nextPos);
+            if (occupant != null)
             {
-                collidedUnit = next.occupyingUnit; // 다른 유닛과 충돌
+                collidedUnit = occupant; // 실제든 가상이든 동일한 충돌 판정
                 break;
             }
             current = next;

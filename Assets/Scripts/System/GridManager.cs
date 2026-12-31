@@ -1,8 +1,22 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public class GridManager : MonoBehaviour
+
+public interface IBoardView
 {
+    Tile GetTileAt(Vector2Int pos);
+    List<Tile> GetNeighbors(Tile tile);
+    Unit GetUnitAt(Vector2Int pos);
+    Vector2Int GetPos(Unit unit);
+    int GetHp(Unit unit);
+}
+
+public class GridManager : MonoBehaviour, IBoardView
+{
+    public Unit GetUnitAt(Vector2Int pos) => GetTileAt(pos)?.occupyingUnit;
+    public Vector2Int GetPos(Unit unit) => unit.CurrentTile.GridPos;
+    public int GetHp(Unit unit) => unit.CurrentHp;
+    
     [Header("Grid Settings")]
     [SerializeField] private int width = 10;
     [SerializeField] private int height = 10;

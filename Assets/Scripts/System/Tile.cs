@@ -52,7 +52,7 @@ public class Tile : MonoBehaviour
         spriteRenderer.color = defaultColor;
     }
 
-    public void OnTurnStart(Unit unit)
+    public void HandleTurnStart(Unit unit)
     {
         if (unit == null || tileData == null) return;
 
