@@ -73,3 +73,7 @@ crashlytics-build.properties
 # Temporary auto-generated Android Assets
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
+SRPG_practice.slnx
+ProjectSettings/ProjectSettings.asset
+ProjectSettings/EditorBuildSettings.asset
+.vscode/settings.json
