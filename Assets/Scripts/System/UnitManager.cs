@@ -192,7 +192,7 @@ public class UnitManager : MonoBehaviour
                 
                 foreach(Tile t in neightbors)
                 {
-                    if(spawned.GetMoveCost(t) != 99) break; // 벽 뚫고 생기진 않게 하긴 했지만 만약 놓을 자리가 정 없으면 문제가 됨, 추후에 그런 상황이 오면 소환 순서를 이월시키든 해줘야 더 좋을듯
+                    if(spawned.GetMoveCost(t) == 99) break; // 벽 뚫고 생기진 않게 하긴 했지만 만약 놓을 자리가 정 없으면 문제가 됨, 추후에 그런 상황이 오면 소환 순서를 이월시키든 해줘야 더 좋을듯
                     if(t.occupyingUnit == null)
                     {
                         spawned.Init(t, info.unitData); // 스탯, 사거리, 외형 주입
